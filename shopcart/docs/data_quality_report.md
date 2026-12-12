@@ -84,3 +84,53 @@ This preserves the original business information and allows later investigation.
 The source and transformed record counts match.
 
 This confirms that the current enrichment transformation preserved all source records.
+
+## 7. Investigation: Negative Total Amounts
+
+### Objective
+
+Investigate records where total_amount is negative but fare_amount is zero or positive.
+
+### Findings
+
+There are 321 records matching this condition.
+
+Payment type distribution:
+
+| Payment Type | Records |
+|---|---:|
+| Cash (2) | 309 |
+| Dispute (4) | 6 |
+| No charge (3) | 5 |
+| Credit card (1) | 1 |
+| Total | 321 |
+
+### Financial Component Analysis
+
+The sample records show:
+
+- Fare amounts are zero.
+- Many other financial components are also zero.
+- Some records have negative MTA tax.
+- Average improvement surcharge and congestion surcharge are negative in the grouped results.
+
+### Interpretation
+
+These records may represent adjustments, reversals, or other special transactions.
+
+The available investigation does not establish the exact business reason.
+
+### Engineering Decision
+
+- Preserve all records.
+- Retain the negative-total quality flag.
+- Do not automatically delete or modify financial values.
+- Investigate further using the official TLC data dictionary and additional transaction context.
+
+### Reproducibility
+
+Investigation queries are stored in:
+
+`sql/investigations/02_negative_amount_analysis.sql`
+
+`sql/investigations/03_negative_total_components.sql`
