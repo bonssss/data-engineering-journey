@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Environment variables
+.env
+
+# Data files
+data/raw/*
+data/processed/*
+data/gold/*
+
+# Keep data directory documentation
+!data/README.md
+
+# Generated reports
+reports/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Storefind . -maxdepth 3 \
+  -not -path './.venv*' \
+  -not -path './.git*' \
+  -type f | sort
