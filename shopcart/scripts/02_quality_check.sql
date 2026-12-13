@@ -1,76 +1,47 @@
 
--- COPY (
---     SELECT
---         *,
-
---         -- Missing passenger information
---         passenger_count IS NULL
---             AS is_missing_passenger_count,
-
---         -- Unknown payment method
---         "payment_type" = 0
---             AS is_unknown_payment,
-
---         -- Negative fare
---         fare_amount < 0
---             AS is_negative_fare,
-
---         -- Invalid or zero distance
---         trip_distance <= 0
---             AS is_invalid_distance,
-
---         -- Negative total amount
---         total_amount < 0
---             AS is_negative_total,
-
---         -- Drop-off before pickup
---         tpep_dropoff_datetime < tpep_pickup_datetime
---             AS is_invalid_time,
-
---         -- Negative fare but nonnegative total
---         fare_amount < 0 AND total_amount >= 0
---             AS is_negative_fare_nonnegative_total
-
---     FROM read_parquet(
---         'data/raw/yellow_tripdata_2025-01.parquet'
---     )
--- )
--- TO 'data/processed/yellow_tripdata_2025-01_quality.parquet'
--- (FORMAT PARQUET);
-
-
-
 -- Bronze to Silver Transformation
 -- NYC Yellow Taxi January 2025
--- Preserve source records and add quality indicators.
+-- Preserve all source records and add data quality indicators.
 
 COPY (
     WITH source_data AS (
         SELECT
             *,
 
+            -- Missing passenger information
             passenger_count IS NULL
                 AS is_missing_passenger_count,
 
-            -- Unknown payment method
+            -- Legacy flag retained for backward compatibility.
+            -- payment_type = 0 means Flex Fare, not Unknown.
             "payment_type" = 0
                 AS is_unknown_payment,
 
+            -- Correct Flex Fare indicator
+            "payment_type" = 0
+                AS is_flex_fare,
+
+            -- Negative fare
             fare_amount < 0
                 AS is_negative_fare,
 
+            -- Invalid or zero distance
             trip_distance <= 0
                 AS is_invalid_distance,
 
+            -- Negative total amount
             total_amount < 0
                 AS is_negative_total,
 
+            -- Drop-off before pickup
             tpep_dropoff_datetime < tpep_pickup_datetime
                 AS is_invalid_time,
 
+            -- Negative fare but nonnegative total
             fare_amount < 0 AND total_amount >= 0
                 AS is_negative_fare_nonnegative_total,
 
+            -- Missing financial components
             (
                 fare_amount IS NULL
                 OR extra IS NULL
@@ -92,6 +63,7 @@ COPY (
         SELECT
             *,
 
+            -- Provisional financial reconciliation calculation
             CASE
                 WHEN has_missing_financial_component THEN NULL
                 ELSE ROUND(
@@ -115,6 +87,7 @@ COPY (
         SELECT
             *,
 
+            -- Difference between source total and calculated total
             CASE
                 WHEN calculated_total IS NULL THEN NULL
                 ELSE ROUND(
@@ -129,6 +102,7 @@ COPY (
     SELECT
         *,
 
+        -- Flag provisional reconciliation mismatches
         CASE
             WHEN total_reconciliation_difference IS NULL THEN NULL
             ELSE ABS(total_reconciliation_difference) > 0.01
