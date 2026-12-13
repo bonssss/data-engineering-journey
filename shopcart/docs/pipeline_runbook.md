@@ -89,3 +89,52 @@ Check:
 Do not ignore the error.
 
 Investigate the SQL transformation and source dataset before proceeding.
+
+
+## Automated Silver Data Quality Tests
+
+The Silver layer is validated using `pytest` and DuckDB.
+
+### Run the tests
+
+Activate the project virtual environment:
+
+```bash
+source .venv/bin/activate
+```
+
+Execute:
+
+```bash
+pytest -v
+```
+
+### Test coverage
+
+The automated test suite validates:
+
+1. Source and Silver record counts match.
+2. All original source records are preserved, including duplicate multiplicity.
+3. Quality indicators match their source-column conditions.
+4. Records with missing financial components are not reconciled.
+5. Financial reconciliation differences are calculated correctly.
+6. Negative fare and nonnegative total flags are correct.
+7. Reconciliation mismatch flags respect the configured $0.01 tolerance.
+8. Flex Fare indicators correctly identify payment type 0.
+
+### Latest test result
+
+- Tests collected: 8
+- Passed: 8
+- Failed: 0
+- Execution time: 4.80 seconds
+
+### Silver data preservation
+
+The transformation preserves all original source columns and records. Quality indicators and reconciliation fields are added without deleting or modifying source records.
+
+### Reconciliation limitations
+
+The financial reconciliation formula is a provisional diagnostic calculation. A mismatch does not independently establish that a TLC source record is incorrect. Records with missing financial components are excluded from reconciliation and marked unchecked.
+
+The original TLC `total_amount` is retained unchanged.
