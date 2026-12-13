@@ -52,8 +52,9 @@ COPY (
             passenger_count IS NULL
                 AS is_missing_passenger_count,
 
+            -- Unknown payment method
             "payment_type" = 0
-                AS is_flex_fare,
+                AS is_unknown_payment,
 
             fare_amount < 0
                 AS is_negative_fare,
