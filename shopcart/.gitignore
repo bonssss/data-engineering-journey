@@ -7,9 +7,9 @@ __pycache__/
 .env
 
 # Data files
-data/raw/*
-data/processed/*
-data/gold/*
+# data/raw/*
+# data/processed/*
+# data/gold/*
 
 # Keep data directory documentation
 !data/README.md
