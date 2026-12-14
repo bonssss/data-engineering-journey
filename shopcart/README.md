@@ -160,6 +160,7 @@ python -m pytest -q
 - [x] Add a data quality gate and quarantine layer
 - [x] Expand Gold models beyond the daily summary
 - [x] Add a reporting/BI layer
+- [x] Close out the negative-amount and reconciliation investigations
 
 ## 11. Scheduling, Logging and CI
 
@@ -241,3 +242,26 @@ Outputs are written to `reports/shopcart_YYYY-MM.html` and
 daily/payment-type/hourly tables with charts, and the metric caveats. The JSON
 summary carries the same KPIs and rows for downstream consumers. Scheduled CI
 runs build the report and upload it as an artifact.
+
+## 15. Anomaly Investigation
+
+`scripts/investigate_anomalies.py` regenerates the closed-out diagnostic for a
+monthly Silver dataset:
+
+```bash
+python -m scripts.investigate_anomalies --month 2025-01
+```
+
+It writes `reports/anomalies_YYYY-MM.md` and `.json` (gitignored) and is also
+published by scheduled CI. The conclusions are documented in
+`docs/data_quality_report.md`:
+
+- Negative totals are reversals/adjustments (multiple components negated
+  together, dominated by Dispute, Cash and No-charge).
+- Negative fares with nonnegative totals are sign anomalies concentrated in
+  payment type 0; the business cause remains unresolved.
+- Reconciliation mismatches track inconsistent surcharge treatment in the
+  source, so the flag stays diagnostic-only and source `total_amount` is never
+  overwritten.
+- NULL congestion and Airport fees for payment type 0 are structural, not
+  per-row data loss.

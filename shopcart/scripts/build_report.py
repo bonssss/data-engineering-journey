@@ -219,8 +219,11 @@ Quarantine and three Gold models are produced by the pipeline.</p>
 <ul class="note">
 <li>Fare averages and totals exclude negative fares.</li>
 <li>Distance averages exclude zero and negative distances.</li>
-<li>Reported charges use the original TLC total_amount field.</li>
+<li>Reported charges use the original TLC total_amount field and include
+reversal/adjustment records, so read them as net charges.</li>
 <li>Pickup dates outside the dataset month are retained and shown.</li>
+<li>See the anomaly investigation report for the conclusions on negative
+amounts and reconciliation differences.</li>
 </ul>
 </body>
 </html>
