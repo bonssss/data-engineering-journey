@@ -95,6 +95,7 @@ shopcart/
 │   ├── quality_gate.py     # critical defect-rate checks
 │   ├── logging_config.py
 │   ├── scheduled_run.py
+│   ├── build_report.py       # HTML dashboard + JSON summary
 │   ├── 02_quality_check.sql
 │   ├── 03_quarantine.sql
 │   └── run_pipeline.py
@@ -158,7 +159,7 @@ python -m pytest -q
 - [x] Add pipeline scheduling
 - [x] Add a data quality gate and quarantine layer
 - [x] Expand Gold models beyond the daily summary
-- [ ] Add a reporting/BI layer
+- [x] Add a reporting/BI layer
 
 ## 11. Scheduling, Logging and CI
 
@@ -224,3 +225,19 @@ has passed. `SHOPCART_STATE_FILE` can relocate the ledger for tests or CI.
 
 Gold models and Quarantine are small derived artifacts and are rebuilt from the
 full Silver dataset on every run.
+
+## 14. Reporting
+
+`scripts/build_report.py` turns the three Gold tables into a self-contained HTML
+dashboard and a JSON summary. It uses only DuckDB and the standard library;
+charts are inline SVG and need no CDN or web server.
+
+```bash
+python -m scripts.build_report --month 2025-01
+```
+
+Outputs are written to `reports/shopcart_YYYY-MM.html` and
+`reports/shopcart_YYYY-MM.json` (gitignored). The dashboard shows KPI cards,
+daily/payment-type/hourly tables with charts, and the metric caveats. The JSON
+summary carries the same KPIs and rows for downstream consumers. Scheduled CI
+runs build the report and upload it as an artifact.
