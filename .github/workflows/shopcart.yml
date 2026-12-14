@@ -31,6 +31,17 @@ jobs:
     defaults:
       run:
         working-directory: shopcart
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shopcart
+          POSTGRES_PASSWORD: shopcart
+          POSTGRES_DB: shopcart
+        ports:
+          - 55432:5432
+    env:
+      SHOPCART_WAREHOUSE_DSN: postgresql://shopcart:shopcart@localhost:55432/shopcart
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -6,7 +6,17 @@ services:
       - shopcart-reports:/app/reports
     environment:
       SHOPCART_SCHEDULED_MONTH: ${SHOPCART_SCHEDULED_MONTH:-2025-01}
+      SHOPCART_WAREHOUSE_DSN: postgresql://shopcart:shopcart@warehouse:5432/shopcart
     command: ["python", "-m", "scripts.scheduled_run", "--log-level", "INFO"]
+
+  warehouse:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shopcart
+      POSTGRES_PASSWORD: shopcart
+      POSTGRES_DB: shopcart
+    ports:
+      - "55432:5432"
 
   test:
     build: .

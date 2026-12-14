@@ -99,6 +99,7 @@ shopcart/
 │   ├── build_report.py       # HTML dashboard + JSON summary
 │   ├── catalog.py            # metadata catalog, run history, alerts
 │   ├── query.py              # SQL views, query CLI, partitioned export
+│   ├── warehouse.py         # load cataloged datasets into Postgres
 │   ├── 02_quality_check.sql
 │   ├── 03_quarantine.sql
 │   └── run_pipeline.py
@@ -168,6 +169,7 @@ python -m pytest -q
 - [x] Add metadata catalog, run history and alerting
 - [x] Add a query interface and partitioned Gold export
 - [x] Add Docker and Compose deployment
+- [x] Add external warehouse loader (Postgres)
 
 ## 11. Scheduling, Logging and CI
 
@@ -356,3 +358,29 @@ The `pipeline` service uses named volumes for `data/` and `reports/`, so the
 first run downloads the raw dataset with `--ingest`. The `test` service mounts
 the repository data read-only and runs `pytest`. CI also builds the image on
 push and pull requests.
+
+## 20. External Warehouse
+
+`scripts/warehouse.py` loads the cataloged datasets into a Postgres warehouse.
+DuckDB reads the Parquet sources and rows are copied with
+`COPY ... FROM STDIN WITH (FORMAT CSV, NULL '')`; types are mapped
+(INTEGER/BIGINT → BIGINT, DOUBLE → DOUBLE PRECISION, VARCHAR → TEXT,
+TIMESTAMP → TIMESTAMP, BOOLEAN → BOOLEAN, anything else → TEXT).
+
+```bash
+export SHOPCART_WAREHOUSE_DSN='postgresql://shopcart:shopcart@localhost:55432/shopcart'
+python -m scripts.warehouse --month 2025-01
+python -m scripts.warehouse --month 2025-01 --include-silver --include-quarantine
+python -m scripts.warehouse --month 2025-01 --check
+```
+
+Configuration comes from `SHOPCART_WAREHOUSE_DSN` (required) and
+`SHOPCART_WAREHOUSE_SCHEMA` (default `shopcart`). Bronze and the Gold models
+load by default; Silver and Quarantine are opt-in via `--include-silver` and
+`--include-quarantine`. Each dataset is truncated and reloaded, so runs are
+idempotent; after loading, `--check` verifies that every table exists, its
+columns match the source schema, and its row count matches the source.
+
+`docker-compose.yml` starts a `postgres:16-alpine` service named
+`warehouse` and wires the pipeline service DSN to it. Integration tests that
+need a live warehouse are skipped unless `SHOPCART_WAREHOUSE_DSN` is set.

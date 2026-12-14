@@ -238,7 +238,20 @@ command is the unattended `scripts.scheduled_run.py`; a `test` profile runs the
 suite with repository data mounted read-only. CI builds the image on push and
 pull requests.
 
-## 14. Design Decisions
+## 14. Warehouse
+
+`scripts/warehouse.py` loads the cataloged datasets into a Postgres warehouse.
+DuckDB reads the Parquet sources and rows are copied with
+`COPY ... FROM STDIN WITH (FORMAT CSV, NULL '')`; types are mapped
+(INTEGER/BIGINT → BIGINT, DOUBLE → DOUBLE PRECISION, VARCHAR → TEXT,
+TIMESTAMP → TIMESTAMP, BOOLEAN → BOOLEAN, anything else → TEXT). Bronze and
+the Gold models load by default; Silver and Quarantine are opt-in via
+`--include-silver` and `--include-quarantine`. Each dataset is truncated and
+reloaded, so runs are idempotent. `--check` verifies that every table
+exists, its columns match the source schema, and its row count matches the
+source.
+
+## 15. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -276,3 +289,5 @@ pull requests.
     default storage layout.
 23. Containers carry code only: data, state and reports are mounted or
     ingested at runtime, keeping the image small and environment-agnostic.
+24. The warehouse is an optional external target: DuckDB remains the default
+    storage, and warehouse tests are skipped unless a DSN is configured.
