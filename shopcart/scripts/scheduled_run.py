@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.config import DEFAULT_LOG_LEVEL, parse_month, scheduled_month  # noqa: E402
 from scripts.logging_config import configure_logging, get_logger  # noqa: E402
-from scripts.run_pipeline import run_pipeline  # noqa: E402
+from scripts.catalog import run_recorded  # noqa: E402
 
 logger = get_logger(__name__)
 
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         month = parse_month(args.month) if args.month else scheduled_month()
         logger.info("Scheduled run resolved month %s", month)
-        run_pipeline(month=month, ingest=True, log_level=args.log_level)
+        run_recorded(month=month, ingest=True, log_level=args.log_level)
         return 0
     except Exception as error:
         logger.error("SCHEDULED RUN FAILED: %s", error)
