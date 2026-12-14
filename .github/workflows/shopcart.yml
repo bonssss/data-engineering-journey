@@ -43,6 +43,15 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+  docker:
+    name: Docker build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t shopcart:ci shopcart
+
   pipeline:
     name: Scheduled pipeline
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

@@ -229,7 +229,16 @@ a table, CSV or JSON. The daily summary can additionally be exported as
 date-partitioned Parquet under `data/gold_partitioned/`, which is gitignored and
 readable with a `read_parquet` glob.
 
-## 13. Design Decisions
+## 13. Containerization
+
+`Dockerfile` packages Python 3.12, DuckDB and pytest into a small image. Data,
+state and reports are excluded and provided at runtime through named volumes in
+`docker-compose.yml`, so the image stays small and reproducible. The default
+command is the unattended `scripts.scheduled_run.py`; a `test` profile runs the
+suite with repository data mounted read-only. CI builds the image on push and
+pull requests.
+
+## 14. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -265,3 +274,5 @@ readable with a `read_parquet` glob.
 22. Consumers query cataloged dataset names rather than file paths, and the
     query layer rejects writes; partitioning is an optional export, not the
     default storage layout.
+23. Containers carry code only: data, state and reports are mounted or
+    ingested at runtime, keeping the image small and environment-agnostic.

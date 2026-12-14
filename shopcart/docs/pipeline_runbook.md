@@ -257,6 +257,22 @@ python -m scripts.query --month 2025-01 --export-partitioned
 Files are written to `data/gold_partitioned/daily_trip_summary_YYYY-MM/` and are
 gitignored. Scheduled CI runs a query smoke test.
 
+## 16. Docker
+
+Build and run the image from the `shopcart/` directory:
+
+```bash
+docker build -t shopcart .
+docker compose up pipeline
+docker compose --profile test run --rm test
+```
+
+The image excludes all Parquet data, state and reports. The `pipeline` service
+uses named volumes and runs `scheduled_run.py`; set `SHOPCART_SCHEDULED_MONTH`
+to choose the month, and the first run ingests the raw file. The `test` service
+mounts repository data read-only and runs the suite. CI builds the image on
+push and pull requests.
+
 
 ## Automated Silver Data Quality Tests
 

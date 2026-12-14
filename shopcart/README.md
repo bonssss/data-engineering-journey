@@ -167,6 +167,7 @@ python -m pytest -q
 - [x] Add data contracts and schema evolution checks
 - [x] Add metadata catalog, run history and alerting
 - [x] Add a query interface and partitioned Gold export
+- [x] Add Docker and Compose deployment
 
 ## 11. Scheduling, Logging and CI
 
@@ -339,3 +340,19 @@ python -m scripts.query --month 2025-01 --export-partitioned
 
 Output goes to `data/gold_partitioned/daily_trip_summary_YYYY-MM/` with one
 `pickup_date=...` directory per day (gitignored).
+
+## 19. Docker
+
+`Dockerfile` builds a small Python 3.12 image with DuckDB and pytest. Data and
+reports are excluded from the image and supplied at runtime.
+
+```bash
+docker build -t shopcart .
+docker compose up pipeline          # scheduled run; SHOPCART_SCHEDULED_MONTH selects the month
+docker compose --profile test run --rm test
+```
+
+The `pipeline` service uses named volumes for `data/` and `reports/`, so the
+first run downloads the raw dataset with `--ingest`. The `test` service mounts
+the repository data read-only and runs `pytest`. CI also builds the image on
+push and pull requests.
