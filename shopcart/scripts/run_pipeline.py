@@ -22,6 +22,7 @@ from scripts.config import (  # noqa: E402
 from scripts.incremental import max_pickup, merge_silver, watermark_for_run  # noqa: E402
 from scripts.logging_config import configure_logging, get_logger  # noqa: E402
 from scripts.quality_gate import evaluate_quality_gate  # noqa: E402
+from scripts.schema_contract import check_schema  # noqa: E402
 from scripts.state import month_state, update_month_state  # noqa: E402
 
 logger = get_logger(__name__)
@@ -91,6 +92,9 @@ def run_pipeline(
     con = duckdb.connect()
 
     try:
+        # Fail before transformation if the upstream schema drifted.
+        raw_schema = check_schema(paths.raw, con=con)
+
         silver_sql = render_sql(
             paths.silver_sql,
             __RAW_PATH__=paths.raw,

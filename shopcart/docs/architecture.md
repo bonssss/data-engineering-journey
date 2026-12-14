@@ -202,7 +202,16 @@ with nonnegative totals as unresolved sign anomalies, reconciliation mismatch
 as a diagnostic of inconsistent surcharge treatment, and the payment-type-0
 NULLs as structural. No pipeline output overwrites TLC's `total_amount`.
 
-## 10. Design Decisions
+## 10. Schema Contract
+
+`scripts/schema_contract.py` defines the expected TLC source columns and types.
+Missing or incompatible columns fail ingestion and the pipeline before any
+output is written; safe numeric widenings are accepted, and new columns are
+recorded as schema evolution rather than treated as errors. The built-in
+contract can be overridden with a JSON file via `--contract` or
+`SHOPCART_SCHEMA_CONTRACT`. Observed schemas are stored in the state ledger.
+
+## 11. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -231,3 +240,5 @@ NULLs as structural. No pipeline output overwrites TLC's `total_amount`.
     published as a CI artifact rather than committed.
 19. The anomaly investigation is reproducible and diagnostic-only: source
     financial values are never modified based on a provisional mismatch.
+20. Upstream schema drift is caught at ingestion and again before
+    transformation, with additive evolution allowed and recorded.

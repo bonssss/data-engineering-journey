@@ -74,6 +74,7 @@ def test_ensure_raw_skips_existing_file(monkeypatch, tmp_path):
     monkeypatch.setattr(ingest, "urlopen", fail_if_called)
     monkeypatch.setattr(ingest, "month_state", lambda month: {})
     monkeypatch.setattr(ingest, "update_month_state", lambda month, **fields: {})
+    monkeypatch.setattr(ingest, "validate_schema", lambda path: None)
 
     target = tmp_path / "existing.parquet"
     target.write_bytes(b"placeholder")

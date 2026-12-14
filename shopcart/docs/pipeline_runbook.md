@@ -200,6 +200,25 @@ NULL cohort. Conclusions and engineering decisions are in
 `docs/data_quality_report.md`; the flag stays diagnostic and TLC's
 `total_amount` is never modified.
 
+## 13. Schema Contract
+
+Validate a raw monthly dataset without running the pipeline:
+
+```bash
+python -m scripts.schema_contract --month 2025-01
+python -m scripts.schema_contract --month 2025-01 --contract my_contract.json
+```
+
+The contract is a column-name-to-DuckDB-type mapping. Required columns must be
+present with compatible types; safe widenings (INTEGER to BIGINT or DOUBLE,
+BIGINT to DOUBLE) are accepted. Extra columns are reported as schema evolution
+and recorded in the state ledger, but do not fail the run. `--contract` or
+`SHOPCART_SCHEMA_CONTRACT` overrides the built-in contract.
+
+`scripts/ingest.py` validates downloaded and existing files; `run_pipeline.py`
+validates the raw file before any transformation. A hard violation fails the
+run and leaves outputs untouched.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -242,11 +261,12 @@ The automated test suite validates:
 16. State ledger round trips, watermark modes and duplicate-safe incremental merge.
 17. Report generation, KPI calculation, label mapping and HTML escaping.
 18. Anomaly investigation outputs, counts and CLI behavior.
+19. Schema contract validation, safe widenings, custom contracts and evolution.
 
 ### Latest test result
 
-- Tests collected: 74
-- Passed: 74
+- Tests collected: 82
+- Passed: 82
 - Failed: 0
 
 ### Silver data preservation
