@@ -183,7 +183,16 @@ run. The watermark advances only after Silver, the quality gate, Quarantine and
 all Gold validations pass. Ingestion records the remote ETag, size, SHA-256 and
 row count in the same ledger, so an unchanged source is skipped.
 
-## 8. Design Decisions
+## 8. Reporting Layer
+
+`scripts/build_report.py` reads the three Gold Parquet files and writes a
+self-contained HTML dashboard and JSON summary to `reports/` (gitignored). It
+uses DuckDB and the standard library only; charts are inline SVG, so the report
+can be opened from disk or shipped as a CI artifact without a web server or
+charting dependency. KPIs are derived from the Gold tables, preserving their
+quality-aware metric definitions and caveats.
+
+## 9. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -208,3 +217,5 @@ row count in the same ledger, so an unchanged source is skipped.
     multiplicity; the watermark advances only after all validations pass.
 17. The state ledger is gitignored and can be relocated with environment
     variables for tests and CI.
+18. Reporting is generated from Gold only, stays dependency-free, and is
+    published as a CI artifact rather than committed.

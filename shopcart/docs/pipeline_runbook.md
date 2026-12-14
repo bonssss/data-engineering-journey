@@ -168,6 +168,23 @@ Gold row counts per month. The watermark advances only after all validations
 pass. Ingestion stores the remote ETag and size; an unchanged source is skipped.
 Quarantine and Gold are rebuilt from the full Silver dataset each run.
 
+## 11. Reporting
+
+Build the dashboard and machine-readable summary from the Gold tables:
+
+```bash
+python -m scripts.build_report --month 2025-01
+python -m scripts.build_report --month 2025-01 --output-dir /path/to/output
+```
+
+Outputs (gitignored):
+
+- `reports/shopcart_YYYY-MM.html` — KPI cards, tables and inline SVG charts.
+- `reports/shopcart_YYYY-MM.json` — KPIs plus all Gold rows for downstream use.
+
+No web server or extra Python packages are required. Scheduled CI runs generate
+the report for the resolved month and upload both files as an artifact.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -208,11 +225,12 @@ The automated test suite validates:
 14. Quality gate rates and failure behavior.
 15. Quarantine rules and both additional Gold models.
 16. State ledger round trips, watermark modes and duplicate-safe incremental merge.
+17. Report generation, KPI calculation, label mapping and HTML escaping.
 
 ### Latest test result
 
-- Tests collected: 65
-- Passed: 65
+- Tests collected: 71
+- Passed: 71
 - Failed: 0
 
 ### Silver data preservation
