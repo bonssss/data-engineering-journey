@@ -185,6 +185,21 @@ Outputs (gitignored):
 No web server or extra Python packages are required. Scheduled CI runs generate
 the report for the resolved month and upload both files as an artifact.
 
+## 12. Anomaly Investigation
+
+Regenerate the closed-out diagnostic on any monthly Silver dataset:
+
+```bash
+python -m scripts.investigate_anomalies --month 2025-01
+```
+
+Outputs (gitignored): `reports/anomalies_YYYY-MM.md` and `.json`. Scheduled CI
+publishes them alongside the dashboard. The report quantifies negative fares,
+negated components in negative totals, reconciliation deltas and the structural
+NULL cohort. Conclusions and engineering decisions are in
+`docs/data_quality_report.md`; the flag stays diagnostic and TLC's
+`total_amount` is never modified.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -226,11 +241,12 @@ The automated test suite validates:
 15. Quarantine rules and both additional Gold models.
 16. State ledger round trips, watermark modes and duplicate-safe incremental merge.
 17. Report generation, KPI calculation, label mapping and HTML escaping.
+18. Anomaly investigation outputs, counts and CLI behavior.
 
 ### Latest test result
 
-- Tests collected: 71
-- Passed: 71
+- Tests collected: 74
+- Passed: 74
 - Failed: 0
 
 ### Silver data preservation

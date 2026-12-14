@@ -192,7 +192,17 @@ can be opened from disk or shipped as a CI artifact without a web server or
 charting dependency. KPIs are derived from the Gold tables, preserving their
 quality-aware metric definitions and caveats.
 
-## 9. Design Decisions
+## 9. Anomaly Investigation
+
+The previously open negative-amount and reconciliation findings are closed out
+in `docs/data_quality_report.md`. `scripts/investigate_anomalies.py` regenerates
+the evidence as Markdown and JSON under `reports/`. The conclusions preserve
+all source records: negative totals are treated as adjustments, negative fares
+with nonnegative totals as unresolved sign anomalies, reconciliation mismatch
+as a diagnostic of inconsistent surcharge treatment, and the payment-type-0
+NULLs as structural. No pipeline output overwrites TLC's `total_amount`.
+
+## 10. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -219,3 +229,5 @@ quality-aware metric definitions and caveats.
     variables for tests and CI.
 18. Reporting is generated from Gold only, stays dependency-free, and is
     published as a CI artifact rather than committed.
+19. The anomaly investigation is reproducible and diagnostic-only: source
+    financial values are never modified based on a provisional mismatch.
