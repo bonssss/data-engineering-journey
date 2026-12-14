@@ -220,7 +220,16 @@ failures and quality-gate failures and logged at the appropriate severity. All
 metadata files live in `data/meta/` (gitignored) and can be relocated with
 `SHOPCART_CATALOG_DIR`. Scheduled CI publishes them as artifacts.
 
-## 12. Design Decisions
+## 12. Query Layer
+
+`scripts/query.py` resolves dataset names from the catalog and registers them
+as DuckDB views, including a `gold` schema, so consumers query named datasets
+instead of file paths. Only read-only statements are accepted and output can be
+a table, CSV or JSON. The daily summary can additionally be exported as
+date-partitioned Parquet under `data/gold_partitioned/`, which is gitignored and
+readable with a `read_parquet` glob.
+
+## 13. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -253,3 +262,6 @@ metadata files live in `data/meta/` (gitignored) and can be relocated with
     transformation, with additive evolution allowed and recorded.
 21. Every run is recorded even on failure, so freshness, outcomes and alerts
     are observable without external infrastructure.
+22. Consumers query cataloged dataset names rather than file paths, and the
+    query layer rejects writes; partitioning is an optional export, not the
+    default storage layout.

@@ -98,6 +98,7 @@ shopcart/
 │   ├── scheduled_run.py
 │   ├── build_report.py       # HTML dashboard + JSON summary
 │   ├── catalog.py            # metadata catalog, run history, alerts
+│   ├── query.py              # SQL views, query CLI, partitioned export
 │   ├── 02_quality_check.sql
 │   ├── 03_quarantine.sql
 │   └── run_pipeline.py
@@ -165,6 +166,7 @@ python -m pytest -q
 - [x] Close out the negative-amount and reconciliation investigations
 - [x] Add data contracts and schema evolution checks
 - [x] Add metadata catalog, run history and alerting
+- [x] Add a query interface and partitioned Gold export
 
 ## 11. Scheduling, Logging and CI
 
@@ -310,3 +312,30 @@ Generated files (gitignored) in `data/meta/`:
 Alerts fire on consecutive failures and on quality-gate failures. Set
 `SHOPCART_CATALOG_DIR` to relocate these files for tests or CI. Scheduled CI
 uploads them as a metadata artifact.
+
+## 18. Query Layer
+
+`scripts/query.py` registers every cataloged dataset as a DuckDB view, including
+a `gold` schema, so consumers can query by name instead of file path. Only
+read-only statements are accepted.
+
+```bash
+python -m scripts.query --month 2025-01 --list
+python -m scripts.query --month 2025-01 \
+  --sql "SELECT payment_type, SUM(total_trips) FROM gold.payment_type_summary GROUP BY 1" \
+  --format table
+python -m scripts.query --month 2025-01 --sql "SELECT * FROM daily LIMIT 5" --format json
+```
+
+Available names: `bronze`, `silver`, `quarantine`, `daily_trip_summary`,
+`payment_type_summary`, `hourly_trip_summary`, plus short aliases `daily`,
+`payment_type` and `hourly`. Output formats are `table`, `csv` and `json`.
+
+The daily summary can also be exported as date-partitioned Parquet:
+
+```bash
+python -m scripts.query --month 2025-01 --export-partitioned
+```
+
+Output goes to `data/gold_partitioned/daily_trip_summary_YYYY-MM/` with one
+`pickup_date=...` directory per day (gitignored).
