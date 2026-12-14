@@ -1,17 +1,13 @@
 
-from pathlib import Path
-
 import duckdb
 import pytest
 
+from scripts.config import DEFAULT_MONTH, resolve_paths
 
-BASE_DIR = Path(__file__).resolve().parents[1]
 
-SILVER_FILE = (
-    BASE_DIR / "data/processed/yellow_tripdata_2025-01_quality.parquet"
-)
-
-GOLD_FILE = BASE_DIR / "data/gold/daily_trip_summary.parquet"
+PATHS = resolve_paths(DEFAULT_MONTH)
+SILVER_FILE = PATHS.silver
+GOLD_FILE = PATHS.gold
 
 
 @pytest.fixture(scope="module")

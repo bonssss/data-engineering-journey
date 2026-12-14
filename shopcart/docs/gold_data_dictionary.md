@@ -3,11 +3,12 @@
 
 ## Model: Daily Trip Summary
 
-**File:** `data/gold/daily_trip_summary.parquet`
+**File:** `data/gold/daily_trip_summary_YYYY-MM.parquet`, for example
+`data/gold/daily_trip_summary_2025-01.parquet`.
 
 **SQL model:** `sql/gold/01_daily_trip_summary.sql`
 
-**Source:** Silver NYC Yellow Taxi January 2025 dataset.
+**Source:** Silver NYC Yellow Taxi dataset for the requested month.
 
 **Grain:** One row per pickup calendar date.
 

@@ -17,9 +17,9 @@ Purpose:
 - Allow transformations to be repeated.
 - Maintain traceability to the original source.
 
-Current dataset:
-
-`yellow_tripdata_2025-01.parquet`
+Current datasets follow the pattern `yellow_tripdata_YYYY-MM.parquet`, for
+example `yellow_tripdata_2025-01.parquet`. Files are downloaded from the NYC
+TLC public endpoint by `scripts/ingest.py`.
 
 No cleaning or deletion is performed in this layer.
 
@@ -33,9 +33,8 @@ Purpose:
 - Preserve records for investigation.
 - Prepare data for downstream processing.
 
-Current dataset:
-
-`yellow_tripdata_2025-01_quality.parquet`
+Current datasets follow the pattern `yellow_tripdata_YYYY-MM_quality.parquet`,
+for example `yellow_tripdata_2025-01_quality.parquet`.
 
 The transformation adds quality indicators, including:
 
@@ -63,7 +62,8 @@ Purpose:
 
 **Daily Trip Summary**
 
-File: `daily_trip_summary.parquet`
+File: `daily_trip_summary_YYYY-MM.parquet`, for example
+`daily_trip_summary_2025-01.parquet`.
 
 SQL: `sql/gold/01_daily_trip_summary.sql`
 
@@ -86,29 +86,26 @@ The model retains all records with non-null pickup timestamps, including dates o
 ```text
 NYC TLC Data Source
         |
-        v
+        v  scripts/ingest.py (per month)
 Bronze Layer
-data/raw/
+data/raw/yellow_tripdata_YYYY-MM.parquet
         |
-        v
-Silver SQL Transformation
-scripts/02_quality_check.sql
-        |
-        v
+        v  scripts/02_quality_check.sql
 Silver Layer
-data/processed/
+data/processed/yellow_tripdata_YYYY-MM_quality.parquet
         |
-        v
-Gold SQL Transformation
-sql/gold/01_daily_trip_summary.sql
-        |
-        v
+        v  sql/gold/01_daily_trip_summary.sql
 Gold Layer
-data/gold/
+data/gold/daily_trip_summary_YYYY-MM.parquet
         |
         v
 Analytical Datasets
 ```
+
+`run_pipeline.py --month YYYY-MM` resolves every path from `scripts/config.py`
+and renders the `__RAW_PATH__`, `__SILVER_PATH__` and `__GOLD_PATH__`
+placeholders in the SQL templates. All paths passed to DuckDB are absolute, so
+the pipeline no longer depends on the current working directory.
 
 ## 6. Design Decisions
 
@@ -120,3 +117,5 @@ Analytical Datasets
 6. DuckDB processes Parquet datasets.
 7. Gold models preserve explicit metric definitions and document their limitations.
 8. Automated tests validate Silver quality rules and Gold aggregations.
+9. Each monthly dataset produces its own Bronze, Silver and Gold artifacts.
+10. SQL files are templates with path placeholders rendered by the pipeline.

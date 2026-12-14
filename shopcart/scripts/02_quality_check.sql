@@ -1,7 +1,9 @@
 
 -- Bronze to Silver Transformation
--- NYC Yellow Taxi January 2025
+-- NYC Yellow Taxi, monthly dataset
 -- Preserve all source records and add data quality indicators.
+-- Path tokens are rendered by run_pipeline.py for the requested month;
+-- they remain valid string literals when the file is read standalone.
 
 COPY (
     WITH source_data AS (
@@ -55,7 +57,7 @@ COPY (
             ) AS has_missing_financial_component
 
         FROM read_parquet(
-            'data/raw/yellow_tripdata_2025-01.parquet'
+            '__RAW_PATH__'
         )
     ),
 
@@ -110,5 +112,5 @@ COPY (
 
     FROM reconciled
 )
-TO 'data/processed/yellow_tripdata_2025-01_quality.parquet'
+TO '__SILVER_PATH__'
 (FORMAT PARQUET);

@@ -38,9 +38,15 @@ The project follows a Medallion Architecture:
 
 Current implementation:
 
-Bronze -> Silver
+Bronze -> Silver -> Gold
 
-Gold will be implemented in a later stage.
+Each month is processed independently:
+
+```text
+yellow_tripdata_YYYY-MM.parquet
+  -> yellow_tripdata_YYYY-MM_quality.parquet
+  -> daily_trip_summary_YYYY-MM.parquet
+```
 
 ## 5. Current Dataset
 
@@ -70,10 +76,15 @@ The Python pipeline:
 ```text
 shopcart/
 ├── data/
-│   ├── raw/
-│   └── processed/
+│   ├── raw/          # Bronze: one Parquet per month
+│   ├── processed/    # Silver: quality-enriched Parquet per month
+│   └── gold/         # Gold: analytical Parquet per month
 ├── docs/
 ├── scripts/
+│   ├── config.py           # month and path resolution
+│   ├── ingest.py           # Bronze download
+│   ├── 02_quality_check.sql
+│   └── run_pipeline.py
 ├── tests/
 ├── README.md
 ├── requirements.txt
@@ -92,8 +103,29 @@ pip install -r requirements.txt
 
 ## 9. Run the Pipeline
 
+Download a monthly dataset into the Bronze layer (check the URL and size first
+with `--dry-run`):
+
 ```bash
-python scripts/run_pipeline.py
+python -m scripts.ingest --month 2025-02 --dry-run
+python -m scripts.ingest --month 2025-02
+```
+
+Run the full Bronze -> Silver -> Gold pipeline for any month. `--ingest`
+downloads the raw file first if it is missing:
+
+```bash
+python scripts/run_pipeline.py --month 2025-02 --ingest
+```
+
+Omitting `--month` defaults to `2025-01`. The SQL templates contain
+`__RAW_PATH__`, `__SILVER_PATH__` and `__GOLD_PATH__` placeholders that the
+pipeline renders with absolute, month-specific paths.
+
+Validate the outputs:
+
+```bash
+python -m pytest -q
 ```
 
 ## 10. Project Status
@@ -106,8 +138,8 @@ python scripts/run_pipeline.py
 - [x] Add quality flags
 - [x] Build Python pipeline orchestration
 - [x] Validate source and Silver record counts
-- [ ] Support multiple monthly datasets
+- [x] Support multiple monthly datasets
 - [ ] Implement incremental ingestion
-- [ ] Build Gold analytical tables
-- [ ] Add automated tests
+- [x] Build Gold analytical tables
+- [x] Add automated tests
 - [ ] Add pipeline scheduling

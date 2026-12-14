@@ -10,7 +10,7 @@ This document explains how to execute and validate the ShopCart data pipeline.
 - Python
 - DuckDB
 - Python virtual environment
-- January 2025 raw Parquet dataset
+- A monthly raw Parquet dataset (or network access for `scripts/ingest.py`)
 
 ## 3. Install Dependencies
 
@@ -20,15 +20,40 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## 4. Run Pipeline
+## 4. Ingest a Monthly Dataset
+
+From the project root, check the source URL and size without downloading:
+
+```bash
+python -m scripts.ingest --month 2025-02 --dry-run
+```
+
+Download into `data/raw/`:
+
+```bash
+python -m scripts.ingest --month 2025-02
+```
+
+The download is validated with DuckDB before a `.part` file is promoted to the
+final Bronze filename. An existing file is skipped unless `--force` is passed.
+
+## 5. Run Pipeline
 
 From the project root:
 
 ```bash
-python scripts/run_pipeline.py
+python scripts/run_pipeline.py --month 2025-02
 ```
 
-## 5. Expected Output
+Add `--ingest` to download the raw file first if it is missing:
+
+```bash
+python scripts/run_pipeline.py --month 2025-02 --ingest
+```
+
+Omitting `--month` defaults to `2025-01`.
+
+## 6. Expected Output
 
 The pipeline should report:
 
@@ -40,11 +65,11 @@ The pipeline should report:
 - Invalid timestamp count
 - Silver file size
 
-Expected source and Silver counts:
+The report also includes the month, all input/output filenames, and Gold
+summary days. Record counts differ by month; for the default `2025-01` dataset
+the expected source and Silver count is 3,475,226.
 
-3,475,226
-
-## 6. Manual Validation
+## 7. Manual Validation
 
 Open DuckDB:
 
@@ -65,7 +90,7 @@ Expected result:
 
 3,475,226
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 ### Raw file not found
 
@@ -106,7 +131,7 @@ source .venv/bin/activate
 Execute:
 
 ```bash
-pytest -v
+python -m pytest -q
 ```
 
 ### Test coverage
@@ -121,13 +146,16 @@ The automated test suite validates:
 6. Negative fare and nonnegative total flags are correct.
 7. Reconciliation mismatch flags respect the configured $0.01 tolerance.
 8. Flex Fare indicators correctly identify payment type 0.
+9. Gold daily totals match Silver and each pickup date appears once.
+10. Gold distance, fare, passenger and charge metrics match Silver.
+11. Month parsing, month-specific filenames and SQL placeholder rendering.
+12. Ingestion uses a HEAD request with an explicit timeout and skips existing files.
 
 ### Latest test result
 
-- Tests collected: 8
-- Passed: 8
+- Tests collected: 28
+- Passed: 28
 - Failed: 0
-- Execution time: 4.80 seconds
 
 ### Silver data preservation
 

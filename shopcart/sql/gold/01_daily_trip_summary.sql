@@ -1,7 +1,9 @@
 
 -- Gold Model 1: Daily Trip Summary
--- NYC Yellow Taxi January 2025
+-- NYC Yellow Taxi, monthly dataset
 -- Aggregate Silver records into daily analytics.
+-- Path tokens are rendered by run_pipeline.py for the requested month;
+-- they remain valid string literals when the file is read standalone.
 
 COPY (
     SELECT
@@ -58,7 +60,7 @@ COPY (
         ) AS trips_missing_passenger_count
 
     FROM read_parquet(
-        'data/processed/yellow_tripdata_2025-01_quality.parquet'
+        '__SILVER_PATH__'
     )
 
     WHERE tpep_pickup_datetime IS NOT NULL
@@ -69,5 +71,5 @@ COPY (
     ORDER BY
         pickup_date
 )
-TO 'data/gold/daily_trip_summary.parquet'
+TO '__GOLD_PATH__'
 (FORMAT PARQUET);
