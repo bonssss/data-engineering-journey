@@ -27,6 +27,7 @@ from scripts.config import (  # noqa: E402
     source_url,
 )
 from scripts.logging_config import configure_logging, get_logger  # noqa: E402
+from scripts.schema_contract import check_schema, validate_schema  # noqa: E402
 from scripts.state import month_state, update_month_state  # noqa: E402
 
 logger = get_logger(__name__)
@@ -119,6 +120,7 @@ def ensure_raw(
                     "etag": "",
                 },
             )
+            validate_schema(destination)
             logger.info("Bronze file already exists: %s", destination)
             return IngestResult(path=destination, month=month, url=url, downloaded=False)
         else:
@@ -129,6 +131,7 @@ def ensure_raw(
                 and remote["size"] == known_source.get("size")
             )
             if unchanged:
+                validate_schema(destination)
                 logger.info("Remote source unchanged: %s", destination)
                 return IngestResult(
                     path=destination, month=month, url=url, downloaded=False
@@ -155,6 +158,7 @@ def ensure_raw(
             rows = connection.execute(
                 "SELECT COUNT(*) FROM read_parquet(?)", [str(partial)]
             ).fetchone()[0]
+            schema_report = check_schema(partial, con=connection)
         finally:
             connection.close()
 
@@ -171,6 +175,10 @@ def ensure_raw(
             "etag": etag,
             "sha256": digest.hexdigest(),
             "rows": rows,
+        },
+        schema={
+            "columns": schema_report.observed,
+            "added_columns": list(schema_report.added),
         },
     )
     logger.info("Saved %s (%s rows)", destination, f"{rows:,}")

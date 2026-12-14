@@ -92,6 +92,7 @@ shopcart/
 │   ├── ingest.py           # Bronze download with retries and change detection
 │   ├── state.py            # JSON watermark and ingestion ledger
 │   ├── incremental.py      # watermark filtering and duplicate-safe merge
+│   ├── schema_contract.py  # source schema validation and evolution
 │   ├── quality_gate.py     # critical defect-rate checks
 │   ├── logging_config.py
 │   ├── scheduled_run.py
@@ -161,6 +162,7 @@ python -m pytest -q
 - [x] Expand Gold models beyond the daily summary
 - [x] Add a reporting/BI layer
 - [x] Close out the negative-amount and reconciliation investigations
+- [x] Add data contracts and schema evolution checks
 
 ## 11. Scheduling, Logging and CI
 
@@ -265,3 +267,22 @@ published by scheduled CI. The conclusions are documented in
   overwritten.
 - NULL congestion and Airport fees for payment type 0 are structural, not
   per-row data loss.
+
+## 16. Schema Contract
+
+`scripts/schema_contract.py` checks the raw TLC Parquet before it reaches
+Silver. Required columns and types are defined in `EXPECTED_COLUMNS`; safe
+numeric widenings (for example INTEGER to BIGINT) are allowed. New columns are
+recorded as schema evolution and do not break the run, while missing or
+retyped columns fail it before any output is written.
+
+```bash
+python -m scripts.schema_contract --month 2025-01
+python -m scripts.schema_contract --month 2025-01 --contract my_contract.json
+```
+
+Both `ingest.py` and `run_pipeline.py` enforce the contract automatically.
+A JSON override can be supplied with `--contract` or the
+`SHOPCART_SCHEMA_CONTRACT` environment variable; the file is a plain mapping of
+column name to DuckDB type (or `{"columns": {...}}`). Observed schemas and any
+new columns are stored in the state ledger.
