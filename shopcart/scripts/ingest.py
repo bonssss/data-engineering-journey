@@ -27,6 +27,7 @@ from scripts.config import (  # noqa: E402
     source_url,
 )
 from scripts.logging_config import configure_logging, get_logger  # noqa: E402
+from scripts.state import month_state, update_month_state  # noqa: E402
 
 logger = get_logger(__name__)
 
@@ -70,11 +71,27 @@ def open_url(url: str | Request, retries: int = DEFAULT_RETRIES, *, method: str 
             time.sleep(delay)
 
 
-def remote_size(month: str, retries: int = DEFAULT_RETRIES) -> int:
-    """Return the byte size of the remote file using a HEAD request."""
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as source:
+        while chunk := source.read(CHUNK_SIZE):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def remote_metadata(month: str, retries: int = DEFAULT_RETRIES) -> dict:
+    """Return remote size and ETag so unchanged sources can be skipped."""
     month = parse_month(month)
     with open_url(source_url(month), retries, method="HEAD") as response:
-        return int(response.headers["Content-Length"])
+        return {
+            "size": int(response.headers["Content-Length"]),
+            "etag": response.headers.get("ETag", ""),
+        }
+
+
+def remote_size(month: str, retries: int = DEFAULT_RETRIES) -> int:
+    """Return the byte size of the remote file using a HEAD request."""
+    return remote_metadata(month, retries)["size"]
 
 
 def ensure_raw(
@@ -89,9 +106,34 @@ def ensure_raw(
     destination = Path(target) if target is not None else paths.raw
     url = source_url(month)
 
+    known_source = month_state(month).get("source", {})
     if destination.exists() and not force:
-        logger.info("Bronze file already exists: %s", destination)
-        return IngestResult(path=destination, month=month, url=url, downloaded=False)
+        if not known_source:
+            # Unknown provenance: trust the local file and record its metadata.
+            update_month_state(
+                month,
+                source={
+                    "url": url,
+                    "size": destination.stat().st_size,
+                    "sha256": file_sha256(destination),
+                    "etag": "",
+                },
+            )
+            logger.info("Bronze file already exists: %s", destination)
+            return IngestResult(path=destination, month=month, url=url, downloaded=False)
+        else:
+            remote = remote_metadata(month, retries)
+            unchanged = (
+                bool(known_source.get("etag"))
+                and remote["etag"] == known_source["etag"]
+                and remote["size"] == known_source.get("size")
+            )
+            if unchanged:
+                logger.info("Remote source unchanged: %s", destination)
+                return IngestResult(
+                    path=destination, month=month, url=url, downloaded=False
+                )
+            logger.info("Remote source changed; re-downloading %s", url)
 
     import duckdb
 
@@ -100,8 +142,10 @@ def ensure_raw(
     digest = hashlib.sha256()
 
     logger.info("Downloading %s", url)
+    etag = ""
     try:
         with open_url(url, retries) as response, partial.open("wb") as output:
+            etag = response.headers.get("ETag", "")
             while chunk := response.read(CHUNK_SIZE):
                 output.write(chunk)
                 digest.update(chunk)
@@ -119,6 +163,16 @@ def ensure_raw(
         if partial.exists():
             partial.unlink()
 
+    update_month_state(
+        month,
+        source={
+            "url": url,
+            "size": destination.stat().st_size,
+            "etag": etag,
+            "sha256": digest.hexdigest(),
+            "rows": rows,
+        },
+    )
     logger.info("Saved %s (%s rows)", destination, f"{rows:,}")
     return IngestResult(
         path=destination,

@@ -22,6 +22,9 @@ DEFAULT_MONTH = "2025-01"
 DEFAULT_LOG_LEVEL = "INFO"
 DATA_DIR_ENV = "SHOPCART_DATA_DIR"
 DQ_ENV_PREFIX = "SHOPCART_DQ_"
+LOOKBACK_ENV = "SHOPCART_LOOKBACK_DAYS"
+INITIAL_WATERMARK = "1900-01-01 00:00:00"
+DEFAULT_LOOKBACK_DAYS = 7
 SCHEDULED_MONTH_ENV = "SHOPCART_SCHEDULED_MONTH"
 MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -97,6 +100,14 @@ def scheduled_month() -> str:
     keeps local and CI runs deterministic.
     """
     return parse_month(os.environ.get(SCHEDULED_MONTH_ENV, DEFAULT_MONTH))
+
+
+def lookback_days() -> int:
+    """Days reprocessed on incremental runs to catch late-arriving records."""
+    days = int(os.environ.get(LOOKBACK_ENV, DEFAULT_LOOKBACK_DAYS))
+    if days < 0:
+        raise ValueError(f"{LOOKBACK_ENV} must be non-negative, got {days}")
+    return days
 
 
 def raw_filename(month: str) -> str:

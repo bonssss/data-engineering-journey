@@ -145,6 +145,29 @@ touch `shopcart/`. On a weekly schedule (or manual `workflow_dispatch`) it runs
 an artifact. Set the repository variable `SHOPCART_SCHEDULED_MONTH` to change
 the scheduled dataset; a `workflow_dispatch` month input takes precedence.
 
+## 10. Incremental Runs and State
+
+The first run for a month is an initial load. Subsequent runs are incremental:
+they replay records with a pickup time after the stored watermark, minus a
+lookback window for late arrivals. New rows are merged into Silver with
+duplicate multiplicity preserved.
+
+```bash
+python scripts/run_pipeline.py --month 2025-01
+python scripts/run_pipeline.py --month 2025-01 --full-refresh
+python scripts/run_pipeline.py --month 2025-01 --backfill-from 2025-01-01T00:00:00
+```
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `SHOPCART_LOOKBACK_DAYS` | Days replayed before the watermark | `7` |
+| `SHOPCART_STATE_FILE` | Override the state ledger path | `<data>/meta/pipeline_state.json` |
+
+State records the watermark, Silver row count, inserted rows, last run mode and
+Gold row counts per month. The watermark advances only after all validations
+pass. Ingestion stores the remote ETag and size; an unchanged source is skipped.
+Quarantine and Gold are rebuilt from the full Silver dataset each run.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -184,11 +207,12 @@ The automated test suite validates:
 13. Log levels, environment overrides and scheduled-run month resolution.
 14. Quality gate rates and failure behavior.
 15. Quarantine rules and both additional Gold models.
+16. State ledger round trips, watermark modes and duplicate-safe incremental merge.
 
 ### Latest test result
 
-- Tests collected: 57
-- Passed: 57
+- Tests collected: 65
+- Passed: 65
 - Failed: 0
 
 ### Silver data preservation

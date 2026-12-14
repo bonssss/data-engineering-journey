@@ -72,6 +72,8 @@ def test_ensure_raw_skips_existing_file(monkeypatch, tmp_path):
         raise AssertionError("no download should be attempted")
 
     monkeypatch.setattr(ingest, "urlopen", fail_if_called)
+    monkeypatch.setattr(ingest, "month_state", lambda month: {})
+    monkeypatch.setattr(ingest, "update_month_state", lambda month, **fields: {})
 
     target = tmp_path / "existing.parquet"
     target.write_bytes(b"placeholder")

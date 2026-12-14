@@ -4,6 +4,7 @@
 -- Preserve all source records and add data quality indicators.
 -- Path tokens are rendered by run_pipeline.py for the requested month;
 -- they remain valid string literals when the file is read standalone.
+-- __WATERMARK__ limits the slice to new (or late-arriving) pickup times.
 
 COPY (
     WITH source_data AS (
@@ -59,6 +60,9 @@ COPY (
         FROM read_parquet(
             '__RAW_PATH__'
         )
+        WHERE
+            tpep_pickup_datetime IS NULL
+            OR tpep_pickup_datetime > TIMESTAMP '__WATERMARK__'
     ),
 
     calculated AS (

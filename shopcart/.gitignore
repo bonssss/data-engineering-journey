@@ -14,6 +14,9 @@ __pycache__/
 # Quarantine files are large generated artifacts; recreate with the pipeline.
 data/quarantine/*.parquet
 
+# Pipeline state (watermarks and ingestion metadata) is generated at runtime.
+data/meta/*.json
+
 # Keep data directory documentation
 !data/README.md
 
