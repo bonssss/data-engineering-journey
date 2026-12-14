@@ -273,6 +273,29 @@ to choose the month, and the first run ingests the raw file. The `test` service
 mounts repository data read-only and runs the suite. CI builds the image on
 push and pull requests.
 
+## 17. External Warehouse
+
+Load the cataloged datasets into a Postgres warehouse:
+
+```bash
+export SHOPCART_WAREHOUSE_DSN='postgresql://shopcart:shopcart@localhost:55432/shopcart'
+python -m scripts.warehouse --month 2025-01
+python -m scripts.warehouse --month 2025-01 --include-silver --include-quarantine
+python -m scripts.warehouse --month 2025-01 --check
+```
+
+Bronze and the Gold models load by default; Silver and Quarantine are opt-in.
+DuckDB reads the Parquet sources, rows are copied with
+`COPY ... FROM STDIN WITH (FORMAT CSV, NULL '')`, and types are mapped
+(INTEGER/BIGINT → BIGINT, DOUBLE → DOUBLE PRECISION, VARCHAR → TEXT,
+TIMESTAMP → TIMESTAMP, BOOLEAN → BOOLEAN, else TEXT). Each dataset is
+truncated and reloaded, so runs are idempotent. `--check` verifies that
+every table exists, its columns match the source schema and its row count
+matches the source. Configuration comes from `SHOPCART_WAREHOUSE_DSN` and
+`SHOPCART_WAREHOUSE_SCHEMA` (default `shopcart`). `docker-compose.yml`
+starts a `postgres:16-alpine` service named `warehouse`. Integration tests
+skip unless `SHOPCART_WAREHOUSE_DSN` is set.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -319,11 +342,14 @@ The automated test suite validates:
 20. Catalog contents, run-history retention, alerts and recorded run outcomes.
 21. Catalog-driven SQL views, read-only enforcement, output formats and
     partitioned Gold export.
+22. Warehouse type mapping, CSV COPY loading, idempotent reloads and
+    check-mode verification.
 
 ### Latest test result
 
-- Tests collected: 101
-- Passed: 101
+- Tests collected: 110
+- Passed: 108
+- Skipped: 2
 - Failed: 0
 
 ### Silver data preservation
