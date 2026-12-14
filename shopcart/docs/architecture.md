@@ -3,7 +3,7 @@
 
 ## 1. Overview
 
-This project uses the Medallion Architecture to organize data into three logical layers: Bronze, Silver, and Gold.
+This project uses the Medallion Architecture to organize data into three logical layers: Bronze, Silver, and Gold. A quality gate and a non-destructive Quarantine layer sit between Silver and Gold.
 
 The pipeline uses DuckDB for SQL transformations and Parquet for data storage.
 
@@ -49,7 +49,32 @@ The transformation adds quality indicators, including:
 
 Silver preserves the original source records and adds diagnostic columns.
 
-## 4. Gold Layer
+## 4. Quality Gate and Quarantine
+
+Before Gold is built, `scripts/quality_gate.py` measures the rate of four
+critical defects in Silver: invalid timestamps, negative totals, invalid
+distances and missing financial components. A run fails if any rate exceeds
+its limit. Limits come from `config.quality_limits()` and can be overridden
+with `SHOPCART_DQ_<CHECK_NAME>` environment variables. The provisional
+reconciliation mismatch flag is reported but not gated, because a mismatch
+does not prove the TLC source value is wrong.
+
+**Quarantine location:** `data/quarantine/`
+
+Records matching any of the following are isolated in
+`yellow_tripdata_YYYY-MM_quarantine.parquet` with a `quarantine_reasons` list
+and a `quarantine_category` (`critical` or `review`):
+
+- invalid timestamp
+- negative total amount
+- missing financial component
+- provisional reconciliation mismatch (`review` only)
+
+Quarantine never deletes or edits a record; Silver remains the complete
+preserved layer. Quarantine files are generated artifacts and are gitignored
+because of their size.
+
+## 5. Gold Layer
 
 **Location:** `data/gold/`
 
@@ -81,7 +106,30 @@ Metrics include:
 
 The model retains all records with non-null pickup timestamps, including dates outside January 2025.
 
-## 5. Current Data Flow
+**Payment Type Summary**
+
+File: `payment_type_summary_YYYY-MM.parquet`
+
+SQL: `sql/gold/02_payment_type_summary.sql`
+
+Grain: One row per TLC payment type. Metrics include trip volume, valid-fare
+and negative-fare counts, average and total fares, reported charges, average
+distance, Flex Fare trips and missing passenger counts.
+
+**Hourly Trip Summary**
+
+File: `hourly_trip_summary_YYYY-MM.parquet`
+
+SQL: `sql/gold/03_hourly_trip_summary.sql`
+
+Grain: One row per pickup hour (0-23). Metrics include trip volume, valid
+distance and fare counts, average distance and fare, total fare, reported
+charges and missing passenger counts.
+
+All three models exclude null pickup timestamps and use the same
+quality-aware metric definitions as the daily summary.
+
+## 6. Current Data Flow
 
 ```text
 NYC TLC Data Source
@@ -94,20 +142,27 @@ data/raw/yellow_tripdata_YYYY-MM.parquet
 Silver Layer
 data/processed/yellow_tripdata_YYYY-MM_quality.parquet
         |
-        v  sql/gold/01_daily_trip_summary.sql
+        +--> scripts/quality_gate.py ----> fail run if any limit is exceeded
+        |
+        v  scripts/03_quarantine.sql
+Quarantine (generated, gitignored)
+data/quarantine/yellow_tripdata_YYYY-MM_quarantine.parquet
+        |
+        v  sql/gold/01..03_*.sql
 Gold Layer
-data/gold/daily_trip_summary_YYYY-MM.parquet
+data/gold/{daily_trip_summary,payment_type_summary,hourly_trip_summary}_YYYY-MM.parquet
         |
         v
 Analytical Datasets
 ```
 
 `run_pipeline.py --month YYYY-MM` resolves every path from `scripts/config.py`
-and renders the `__RAW_PATH__`, `__SILVER_PATH__` and `__GOLD_PATH__`
-placeholders in the SQL templates. All paths passed to DuckDB are absolute, so
-the pipeline no longer depends on the current working directory.
+and renders the `__RAW_PATH__`, `__SILVER_PATH__`, `__GOLD_PATH__` and
+`__QUARANTINE_PATH__` placeholders in the SQL templates. All paths passed to
+DuckDB are absolute, so the pipeline no longer depends on the current working
+directory.
 
-## 6. Design Decisions
+## 7. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -122,3 +177,9 @@ the pipeline no longer depends on the current working directory.
 11. Runs are observable through timestamped logs and unattended runs enter via
     `scheduled_run.py`, with transient download failures retried.
 12. CI validates changes and the scheduler uploads Gold outputs as artifacts.
+13. A quality gate fails the run on critical defect-rate regressions; the
+    provisional reconciliation flag is reported but not gated.
+14. Quarantine isolates records for investigation without deleting or editing
+    them, preserving the Silver layer as the complete source of truth.
+15. Gold models share quality-aware metric definitions and are validated for
+    trip totals and key uniqueness on every run.

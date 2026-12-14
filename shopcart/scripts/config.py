@@ -21,10 +21,41 @@ SQL_DIR = BASE_DIR / "sql"
 DEFAULT_MONTH = "2025-01"
 DEFAULT_LOG_LEVEL = "INFO"
 DATA_DIR_ENV = "SHOPCART_DATA_DIR"
+DQ_ENV_PREFIX = "SHOPCART_DQ_"
 SCHEDULED_MONTH_ENV = "SHOPCART_SCHEDULED_MONTH"
 MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 SOURCE_URL_BASE = "https://d37ci6vzurychx.cloudfront.net/trip-data"
+
+# Maximum acceptable defect rates for the Silver quality gate. Defaults leave
+# headroom above the observed January/February 2025 rates; each can be
+# overridden with SHOPCART_DQ_<CHECK_NAME> (for example SHOPCART_DQ_INVALID_TIME).
+DEFAULT_QUALITY_LIMITS = {
+    "invalid_time": 0.0001,
+    "negative_total": 0.05,
+    "invalid_distance": 0.05,
+    "missing_financial_component": 0.25,
+}
+
+
+def quality_limits() -> dict[str, float]:
+    """Return maximum defect rates, honouring ``SHOPCART_DQ_*`` overrides."""
+    return {
+        name: float(
+            os.environ.get(f"{DQ_ENV_PREFIX}{name.upper()}", default)
+        )
+        for name, default in DEFAULT_QUALITY_LIMITS.items()
+    }
+
+
+@dataclass(frozen=True)
+class GoldModel:
+    """One Gold model: its SQL, output path and uniqueness key."""
+
+    name: str
+    sql: Path
+    output: Path
+    key: str
 
 
 @dataclass(frozen=True)
@@ -34,8 +65,11 @@ class PipelinePaths:
     month: str
     raw: Path
     silver: Path
+    quarantine: Path
     gold: Path
+    gold_models: tuple[GoldModel, ...]
     silver_sql: Path
+    quarantine_sql: Path
     gold_sql: Path
 
 
@@ -77,6 +111,10 @@ def gold_filename(month: str) -> str:
     return f"daily_trip_summary_{parse_month(month)}.parquet"
 
 
+def quarantine_filename(month: str) -> str:
+    return f"yellow_tripdata_{parse_month(month)}_quarantine.parquet"
+
+
 def source_url(month: str) -> str:
     """Public TLC download URL for a monthly Yellow Taxi Parquet file."""
     return f"{SOURCE_URL_BASE}/{raw_filename(month)}"
@@ -86,13 +124,37 @@ def resolve_paths(month: str = DEFAULT_MONTH) -> PipelinePaths:
     """Return every file path needed to process ``month``."""
     month = parse_month(month)
     root = data_dir()
+    daily_gold = root / "gold" / gold_filename(month)
+    gold_models = (
+        GoldModel(
+            name="daily_trip_summary",
+            sql=SQL_DIR / "gold" / "01_daily_trip_summary.sql",
+            output=daily_gold,
+            key="pickup_date",
+        ),
+        GoldModel(
+            name="payment_type_summary",
+            sql=SQL_DIR / "gold" / "02_payment_type_summary.sql",
+            output=root / "gold" / f"payment_type_summary_{month}.parquet",
+            key="payment_type",
+        ),
+        GoldModel(
+            name="hourly_trip_summary",
+            sql=SQL_DIR / "gold" / "03_hourly_trip_summary.sql",
+            output=root / "gold" / f"hourly_trip_summary_{month}.parquet",
+            key="pickup_hour",
+        ),
+    )
     return PipelinePaths(
         month=month,
         raw=root / "raw" / raw_filename(month),
         silver=root / "processed" / silver_filename(month),
-        gold=root / "gold" / gold_filename(month),
+        quarantine=root / "quarantine" / quarantine_filename(month),
+        gold=daily_gold,
+        gold_models=gold_models,
         silver_sql=SCRIPTS_DIR / "02_quality_check.sql",
-        gold_sql=SQL_DIR / "gold" / "01_daily_trip_summary.sql",
+        quarantine_sql=SCRIPTS_DIR / "03_quarantine.sql",
+        gold_sql=gold_models[0].sql,
     )
 
 

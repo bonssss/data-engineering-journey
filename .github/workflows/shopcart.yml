@@ -82,5 +82,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shopcart-gold-${{ steps.resolve.outputs.month }}
-          path: shopcart/data/gold/daily_trip_summary_*.parquet
+          path: shopcart/data/gold/*.parquet
           if-no-files-found: error

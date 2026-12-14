@@ -4,9 +4,12 @@ from scripts import config
 from scripts.config import (
     DATA_DIR_ENV,
     DEFAULT_MONTH,
+    DEFAULT_QUALITY_LIMITS,
     SCHEDULED_MONTH_ENV,
     data_dir,
     gold_filename,
+    quality_limits,
+    quarantine_filename,
     parse_month,
     raw_filename,
     render_sql,
@@ -32,6 +35,39 @@ def test_month_specific_filenames():
     assert raw_filename("2025-02") == "yellow_tripdata_2025-02.parquet"
     assert silver_filename("2025-02") == "yellow_tripdata_2025-02_quality.parquet"
     assert gold_filename("2025-02") == "daily_trip_summary_2025-02.parquet"
+
+
+def test_quarantine_filename_is_month_specific():
+    assert quarantine_filename("2025-02") == "yellow_tripdata_2025-02_quarantine.parquet"
+
+
+def test_resolve_paths_exposes_quarantine_and_all_gold_models():
+    paths = resolve_paths("2025-02")
+    assert paths.quarantine.name == "yellow_tripdata_2025-02_quarantine.parquet"
+    assert paths.quarantine_sql.name == "03_quarantine.sql"
+    assert [model.name for model in paths.gold_models] == [
+        "daily_trip_summary",
+        "payment_type_summary",
+        "hourly_trip_summary",
+    ]
+    assert [model.key for model in paths.gold_models] == [
+        "pickup_date",
+        "payment_type",
+        "pickup_hour",
+    ]
+
+
+def test_quality_limits_defaults_and_environment_overrides(monkeypatch):
+    from scripts.config import DQ_ENV_PREFIX
+
+    for name in DEFAULT_QUALITY_LIMITS:
+        monkeypatch.delenv(f"{DQ_ENV_PREFIX}{name.upper()}", raising=False)
+    assert quality_limits() == DEFAULT_QUALITY_LIMITS
+
+    monkeypatch.setenv("SHOPCART_DQ_INVALID_TIME", "0.0002")
+    limits = quality_limits()
+    assert limits["invalid_time"] == 0.0002
+    assert limits["negative_total"] == DEFAULT_QUALITY_LIMITS["negative_total"]
 
 
 def test_resolve_paths_uses_requested_month():

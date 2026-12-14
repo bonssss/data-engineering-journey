@@ -11,6 +11,9 @@ __pycache__/
 # data/processed/*
 # data/gold/*
 
+# Quarantine files are large generated artifacts; recreate with the pipeline.
+data/quarantine/*.parquet
+
 # Keep data directory documentation
 !data/README.md
 

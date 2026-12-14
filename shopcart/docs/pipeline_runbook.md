@@ -57,13 +57,10 @@ Omitting `--month` defaults to `2025-01`.
 
 The pipeline should report:
 
-- Source record count
-- Silver record count
-- Missing passenger count
-- Negative fare count
-- Invalid distance count
-- Invalid timestamp count
-- Silver file size
+- Source and Silver record counts and file size
+- One PASS/FAIL line per data quality check
+- Quarantine record count
+- Row and trip counts for each of the three Gold models
 
 The report also includes the month, all input/output filenames, and Gold
 summary days. Record counts differ by month; for the default `2025-01` dataset
@@ -130,6 +127,14 @@ Environment variables:
 |---|---|---|
 | `SHOPCART_SCHEDULED_MONTH` | Month processed by `scheduled_run.py` | `2025-01` |
 | `SHOPCART_DATA_DIR` | Override the `data/` root | `<project>/data` |
+| `SHOPCART_DQ_INVALID_TIME` | Max invalid timestamp rate | `0.0001` |
+| `SHOPCART_DQ_NEGATIVE_TOTAL` | Max negative total rate | `0.05` |
+| `SHOPCART_DQ_INVALID_DISTANCE` | Max invalid distance rate | `0.05` |
+| `SHOPCART_DQ_MISSING_FINANCIAL_COMPONENT` | Max missing-component rate | `0.25` |
+
+If a rate exceeds its limit the pipeline exits with status 1 and writes no new
+Gold outputs. The provisional reconciliation mismatch flag is reported in
+Quarantine but is not gated.
 
 Every entrypoint supports `--log-level`. `scripts/ingest.py` also supports
 `--retries` for transient download failures and logs each retry.
@@ -174,12 +179,16 @@ The automated test suite validates:
 9. Gold daily totals match Silver and each pickup date appears once.
 10. Gold distance, fare, passenger and charge metrics match Silver.
 11. Month parsing, month-specific filenames and SQL placeholder rendering.
-12. Ingestion uses a HEAD request with an explicit timeout and skips existing files.
+12. Ingestion uses a HEAD request with an explicit timeout, retries transient
+    failures and skips existing files.
+13. Log levels, environment overrides and scheduled-run month resolution.
+14. Quality gate rates and failure behavior.
+15. Quarantine rules and both additional Gold models.
 
 ### Latest test result
 
-- Tests collected: 28
-- Passed: 28
+- Tests collected: 57
+- Passed: 57
 - Failed: 0
 
 ### Silver data preservation

@@ -25,15 +25,25 @@ Current files follow `yellow_tripdata_YYYY-MM_quality.parquet`, for example
 
 The Silver dataset contains all source records with additional data quality flags.
 
+## quarantine/
+
+Generated investigation artifacts named
+`yellow_tripdata_YYYY-MM_quarantine.parquet`. They are gitignored because of
+their size and are recreated by the pipeline. Records are isolated here, never
+deleted from Silver. See `docs/quarantine_data_dictionary.md`.
+
 ## gold/
 
 Contains business-ready analytical datasets, one per month:
-`daily_trip_summary_YYYY-MM.parquet`, for example
-`daily_trip_summary_2025-01.parquet`.
+
+- `daily_trip_summary_YYYY-MM.parquet`
+- `payment_type_summary_YYYY-MM.parquet`
+- `hourly_trip_summary_YYYY-MM.parquet`
 
 ```text
 data/
 ├── raw/
 ├── processed/
+├── quarantine/   # generated, gitignored
 └── gold/
 ```

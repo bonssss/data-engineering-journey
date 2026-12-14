@@ -1,4 +1,4 @@
-"""Orchestrate the Bronze -> Silver -> Gold pipeline for one monthly dataset."""
+"""Orchestrate Bronze -> Silver -> quality gate -> Quarantine -> Gold."""
 
 from __future__ import annotations
 
@@ -14,10 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.config import (  # noqa: E402
     DEFAULT_LOG_LEVEL,
     DEFAULT_MONTH,
+    quality_limits,
     render_sql,
     resolve_paths,
 )
 from scripts.logging_config import configure_logging, get_logger  # noqa: E402
+from scripts.quality_gate import evaluate_quality_gate  # noqa: E402
 
 logger = get_logger(__name__)
 
@@ -36,17 +38,18 @@ def run_pipeline(
 
         ensure_raw(paths.month)
 
-    # 1. Validate input files
-    for file in [paths.raw, paths.silver_sql, paths.gold_sql]:
+    # 1. Validate input files and prepare output directories
+    required = [paths.raw, paths.silver_sql, paths.quarantine_sql]
+    required.extend(model.sql for model in paths.gold_models)
+    for file in required:
         if not file.exists():
             raise FileNotFoundError(f"Required file not found: {file}")
 
-    paths.silver.parent.mkdir(parents=True, exist_ok=True)
-    paths.gold.parent.mkdir(parents=True, exist_ok=True)
+    for directory in [paths.silver.parent, paths.quarantine.parent, paths.gold.parent]:
+        directory.mkdir(parents=True, exist_ok=True)
 
     logger.info("Required files found.")
 
-    # 2. Connect to DuckDB
     con = duckdb.connect()
 
     try:
@@ -55,18 +58,18 @@ def run_pipeline(
             __RAW_PATH__=paths.raw,
             __SILVER_PATH__=paths.silver,
         )
-        gold_sql = render_sql(
-            paths.gold_sql,
+        quarantine_sql = render_sql(
+            paths.quarantine_sql,
             __SILVER_PATH__=paths.silver,
-            __GOLD_PATH__=paths.gold,
+            __QUARANTINE_PATH__=paths.quarantine,
         )
 
-        # 3. Build Silver
+        # 2. Build Silver
         logger.info("Running Silver transformation...")
         con.execute(silver_sql)
         logger.info("Silver transformation completed.")
 
-        # 4. Validate Silver
+        # 3. Validate Silver preservation
         silver_result = con.execute(
             """
             SELECT
@@ -106,24 +109,45 @@ def run_pipeline(
                 f"Source: {source_count}, Silver: {silver_count}"
             )
 
-        # 5. Build Gold
-        logger.info("Running Gold transformation...")
-        con.execute(gold_sql)
-        logger.info("Gold transformation completed.")
+        # 4. Data quality gate: fail the run if critical defect rates regress.
+        checks = evaluate_quality_gate(paths.silver, quality_limits(), con=con)
+        for check in checks:
+            logger.info(
+                "DQ %-30s %10s / %s = %.4f%% (limit %.4f%%) %s",
+                check.name,
+                f"{check.violations:,}",
+                f"{check.total:,}",
+                check.rate * 100,
+                check.limit * 100,
+                "PASS" if check.passed else "FAIL",
+            )
+        failed = [check.name for check in checks if not check.passed]
+        if failed:
+            raise ValueError(f"Quality gate failed for: {', '.join(failed)}")
 
-        # 6. Validate Gold. The Gold model excludes null pickup timestamps,
-        # so compare against that population rather than all Silver records.
-        gold_result = con.execute(
+        # 5. Build Quarantine (isolation for investigation, never deletion).
+        logger.info("Running Quarantine transformation...")
+        con.execute(quarantine_sql)
+        quarantined = con.execute(
+            "SELECT COUNT(*) FROM read_parquet(?)", [str(paths.quarantine)]
+        ).fetchone()[0]
+        unexplained = con.execute(
             """
-            SELECT
-                COUNT(*) AS total_days,
-                SUM(total_trips) AS total_gold_trips
+            SELECT COUNT(*)
             FROM read_parquet(?)
+            WHERE quarantine_reasons IS NULL OR quarantine_reasons = ''
             """,
-            [str(paths.gold)],
-        ).fetchone()
+            [str(paths.quarantine)],
+        ).fetchone()[0]
+        if unexplained:
+            raise ValueError(f"{unexplained} quarantined rows have no reason")
+        logger.info(
+            "Quarantine completed: %s records", f"{quarantined:,}"
+        )
 
-        total_days, gold_trip_count = gold_result
+        # 6. Build and validate every Gold model.
+        # Gold models exclude null pickup timestamps, so compare against that
+        # population rather than all Silver records.
         expected_gold_trips = con.execute(
             """
             SELECT COUNT(*)
@@ -133,10 +157,46 @@ def run_pipeline(
             [str(paths.silver)],
         ).fetchone()[0]
 
-        if gold_trip_count != expected_gold_trips:
-            raise ValueError(
-                f"Gold record mismatch! "
-                f"Silver (dated): {expected_gold_trips}, Gold: {gold_trip_count}"
+        gold_results = []
+        for model in paths.gold_models:
+            model_sql = render_sql(
+                model.sql,
+                __SILVER_PATH__=paths.silver,
+                __GOLD_PATH__=model.output,
+            )
+            con.execute(model_sql)
+
+            groups, trips = con.execute(
+                "SELECT COUNT(*), SUM(total_trips) FROM read_parquet(?)",
+                [str(model.output)],
+            ).fetchone()
+            if trips != expected_gold_trips:
+                raise ValueError(
+                    f"Gold mismatch in {model.name}: "
+                    f"expected {expected_gold_trips}, got {trips}"
+                )
+            duplicates = con.execute(
+                f"""
+                SELECT COUNT(*)
+                FROM (
+                    SELECT "{model.key}" AS group_key
+                    FROM read_parquet(?)
+                    GROUP BY group_key
+                    HAVING COUNT(*) > 1
+                )
+                """,
+                [str(model.output)],
+            ).fetchone()[0]
+            if duplicates:
+                raise ValueError(
+                    f"Gold {model.name} has {duplicates} duplicate {model.key} values"
+                )
+            gold_results.append((model, groups, trips))
+            logger.info(
+                "Gold model %s: %s rows, %s trips",
+                model.name,
+                f"{groups:,}",
+                f"{trips:,}",
             )
 
         # 7. Report
@@ -159,14 +219,19 @@ def run_pipeline(
             paths.silver.stat().st_size / (1024 * 1024),
         )
 
+        logger.info("QUARANTINE")
+        logger.info("Quarantine file:      %s", paths.quarantine.name)
+        logger.info("Quarantined records:  %s", f"{quarantined:,}")
+
         logger.info("GOLD")
-        logger.info("Gold file:            %s", paths.gold.name)
-        logger.info("Summary days:         %s", f"{total_days:,}")
-        logger.info("Aggregated trips:     %s", f"{gold_trip_count:,}")
-        logger.info(
-            "Gold file size:       %.2f MB",
-            paths.gold.stat().st_size / (1024 * 1024),
-        )
+        for model, groups, trips in gold_results:
+            logger.info(
+                "%-22s %5s rows, %s trips, %.2f MB",
+                model.output.name,
+                f"{groups:,}",
+                f"{trips:,}",
+                model.output.stat().st_size / (1024 * 1024),
+            )
 
         logger.info("=====================================")
         logger.info("Pipeline completed successfully!")
