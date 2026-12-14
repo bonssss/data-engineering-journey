@@ -233,6 +233,30 @@ Files in `data/meta/` (gitignored): `run_history.json` (last 50 runs),
 consecutive failures and quality-gate failures. `SHOPCART_CATALOG_DIR` relocates
 the files. Scheduled CI publishes them as a metadata artifact.
 
+## 15. Query Layer
+
+List datasets and run read-only SQL by dataset name:
+
+```bash
+python -m scripts.query --month 2025-01 --list
+python -m scripts.query --month 2025-01 \
+  --sql "SELECT SUM(total_trips) FROM gold.daily_trip_summary" --format json
+```
+
+Views are created for `bronze`, `silver`, `quarantine`, the three Gold models
+(and `gold.<model>`), plus aliases `daily`, `payment_type` and `hourly`.
+Formats: `table` (default), `csv`, `json`. Write statements and multiple
+statements are rejected.
+
+Export the daily summary as date-partitioned Parquet:
+
+```bash
+python -m scripts.query --month 2025-01 --export-partitioned
+```
+
+Files are written to `data/gold_partitioned/daily_trip_summary_YYYY-MM/` and are
+gitignored. Scheduled CI runs a query smoke test.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -277,11 +301,13 @@ The automated test suite validates:
 18. Anomaly investigation outputs, counts and CLI behavior.
 19. Schema contract validation, safe widenings, custom contracts and evolution.
 20. Catalog contents, run-history retention, alerts and recorded run outcomes.
+21. Catalog-driven SQL views, read-only enforcement, output formats and
+    partitioned Gold export.
 
 ### Latest test result
 
-- Tests collected: 90
-- Passed: 90
+- Tests collected: 101
+- Passed: 101
 - Failed: 0
 
 ### Silver data preservation
