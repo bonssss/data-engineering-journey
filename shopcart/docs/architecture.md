@@ -138,7 +138,8 @@ NYC TLC Data Source
 Bronze Layer
 data/raw/yellow_tripdata_YYYY-MM.parquet
         |
-        v  scripts/02_quality_check.sql
+        v  scripts/02_quality_check.sql (watermark-filtered slice)
+        v  scripts/incremental.py (duplicate-safe merge)
 Silver Layer
 data/processed/yellow_tripdata_YYYY-MM_quality.parquet
         |
@@ -162,7 +163,27 @@ and renders the `__RAW_PATH__`, `__SILVER_PATH__`, `__GOLD_PATH__` and
 DuckDB are absolute, so the pipeline no longer depends on the current working
 directory.
 
-## 7. Design Decisions
+## 7. Incremental Loading and State
+
+The first run for a month loads the full source. Later runs use a watermark
+(the maximum Silver pickup timestamp) from the JSON state ledger at
+`data/meta/pipeline_state.json` (gitignored). The effective filter is the
+stored watermark minus `SHOPCART_LOOKBACK_DAYS` (default 7), so late-arriving
+records are re-read.
+
+The filtered slice is enriched into a temporary Parquet and merged into Silver.
+The merge groups rows by a hash of all source columns and preserves duplicate
+multiplicity: a source row already present is only added again when the slice
+contains more occurrences than Silver already holds.
+
+`--full-refresh` replays the whole source and replaces Silver;
+`--backfill-from TIMESTAMP` replays from a chosen point and merges. Gold models
+and Quarantine are small derived artifacts rebuilt from full Silver on every
+run. The watermark advances only after Silver, the quality gate, Quarantine and
+all Gold validations pass. Ingestion records the remote ETag, size, SHA-256 and
+row count in the same ledger, so an unchanged source is skipped.
+
+## 8. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -183,3 +204,7 @@ directory.
     them, preserving the Silver layer as the complete source of truth.
 15. Gold models share quality-aware metric definitions and are validated for
     trip totals and key uniqueness on every run.
+16. Incremental loads are duplicate-safe and preserve genuine duplicate
+    multiplicity; the watermark advances only after all validations pass.
+17. The state ledger is gitignored and can be relocated with environment
+    variables for tests and CI.

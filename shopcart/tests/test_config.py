@@ -3,10 +3,13 @@ import pytest
 from scripts import config
 from scripts.config import (
     DATA_DIR_ENV,
+    DEFAULT_LOOKBACK_DAYS,
     DEFAULT_MONTH,
     DEFAULT_QUALITY_LIMITS,
+    LOOKBACK_ENV,
     SCHEDULED_MONTH_ENV,
     data_dir,
+    lookback_days,
     gold_filename,
     quality_limits,
     quarantine_filename,
@@ -35,6 +38,18 @@ def test_month_specific_filenames():
     assert raw_filename("2025-02") == "yellow_tripdata_2025-02.parquet"
     assert silver_filename("2025-02") == "yellow_tripdata_2025-02_quality.parquet"
     assert gold_filename("2025-02") == "daily_trip_summary_2025-02.parquet"
+
+
+def test_lookback_days_default_and_environment_override(monkeypatch):
+    monkeypatch.delenv(LOOKBACK_ENV, raising=False)
+    assert lookback_days() == DEFAULT_LOOKBACK_DAYS
+
+    monkeypatch.setenv(LOOKBACK_ENV, "3")
+    assert lookback_days() == 3
+
+    monkeypatch.setenv(LOOKBACK_ENV, "-1")
+    with pytest.raises(ValueError, match="must be non-negative"):
+        lookback_days()
 
 
 def test_quarantine_filename_is_month_specific():

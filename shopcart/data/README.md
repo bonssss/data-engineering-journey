@@ -32,6 +32,11 @@ Generated investigation artifacts named
 their size and are recreated by the pipeline. Records are isolated here, never
 deleted from Silver. See `docs/quarantine_data_dictionary.md`.
 
+## meta/
+
+Generated state ledger `pipeline_state.json` with per-month watermarks and
+ingestion metadata. It is gitignored; see `scripts/state.py`.
+
 ## gold/
 
 Contains business-ready analytical datasets, one per month:
@@ -45,5 +50,6 @@ data/
 ├── raw/
 ├── processed/
 ├── quarantine/   # generated, gitignored
+├── meta/         # generated state ledger, gitignored
 └── gold/
 ```

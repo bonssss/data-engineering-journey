@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -18,8 +19,10 @@ from scripts.config import (  # noqa: E402
     render_sql,
     resolve_paths,
 )
+from scripts.incremental import max_pickup, merge_silver, watermark_for_run  # noqa: E402
 from scripts.logging_config import configure_logging, get_logger  # noqa: E402
 from scripts.quality_gate import evaluate_quality_gate  # noqa: E402
+from scripts.state import month_state, update_month_state  # noqa: E402
 
 logger = get_logger(__name__)
 
@@ -28,10 +31,44 @@ def run_pipeline(
     month: str = DEFAULT_MONTH,
     ingest: bool = False,
     log_level: str = DEFAULT_LOG_LEVEL,
+    full_refresh: bool = False,
+    backfill_from: str | None = None,
 ) -> None:
     configure_logging(log_level)
     paths = resolve_paths(month)
     logger.info("Starting NYC Taxi Data Pipeline for %s...", paths.month)
+
+    if backfill_from:
+        try:
+            backfill_from = datetime.fromisoformat(backfill_from).strftime(
+                "%Y-%m-%d %H:%M:%S"
+            )
+        except ValueError as error:
+            raise ValueError(
+                f"Invalid --backfill-from timestamp {backfill_from!r}: {error}"
+            ) from error
+
+    if full_refresh:
+        previous_watermark = None
+    else:
+        previous_watermark = month_state(paths.month).get("watermark")
+
+    sql_watermark, incremental = watermark_for_run(
+        previous_watermark,
+        backfill_from=backfill_from,
+        full_refresh=full_refresh,
+    )
+    if full_refresh:
+        mode = "full_refresh"
+    elif backfill_from:
+        mode = "backfill"
+    elif incremental:
+        mode = "incremental"
+    else:
+        mode = "initial"
+    logger.info(
+        "Run mode: %s (watermark %s)", mode, sql_watermark
+    )
 
     if ingest:
         from scripts.ingest import ensure_raw
@@ -50,13 +87,15 @@ def run_pipeline(
 
     logger.info("Required files found.")
 
+    slice_path = paths.silver.with_name(f".{paths.month}_slice.parquet")
     con = duckdb.connect()
 
     try:
         silver_sql = render_sql(
             paths.silver_sql,
             __RAW_PATH__=paths.raw,
-            __SILVER_PATH__=paths.silver,
+            __SILVER_PATH__=slice_path,
+            __WATERMARK__=sql_watermark,
         )
         quarantine_sql = render_sql(
             paths.quarantine_sql,
@@ -64,10 +103,28 @@ def run_pipeline(
             __QUARANTINE_PATH__=paths.quarantine,
         )
 
-        # 2. Build Silver
+        # 2. Build the new slice, then merge or replace Silver
         logger.info("Running Silver transformation...")
         con.execute(silver_sql)
-        logger.info("Silver transformation completed.")
+
+        previous_count = (
+            con.execute(
+                "SELECT COUNT(*) FROM read_parquet(?)", [str(paths.silver)]
+            ).fetchone()[0]
+            if paths.silver.exists()
+            else 0
+        )
+        if mode in ("full_refresh", "initial"):
+            slice_path.replace(paths.silver)
+            inserted = con.execute(
+                "SELECT COUNT(*) FROM read_parquet(?)", [str(paths.silver)]
+            ).fetchone()[0]
+        else:
+            inserted = merge_silver(con, paths.silver, slice_path, paths.silver)
+        slice_path.unlink(missing_ok=True)
+        logger.info(
+            "Silver transformation completed: %s new rows", f"{inserted:,}"
+        )
 
         # 3. Validate Silver preservation
         silver_result = con.execute(
@@ -103,11 +160,19 @@ def run_pipeline(
             "SELECT COUNT(*) FROM read_parquet(?)", [str(paths.raw)]
         ).fetchone()[0]
 
-        if silver_count != source_count:
+        if mode in ("full_refresh", "initial") and silver_count != source_count:
             raise ValueError(
                 f"Silver record mismatch! "
                 f"Source: {source_count}, Silver: {silver_count}"
             )
+        if mode not in ("full_refresh", "initial"):
+            if silver_count < previous_count:
+                raise ValueError("Silver lost records during incremental load")
+            if silver_count - previous_count != inserted:
+                raise ValueError(
+                    f"Silver merge mismatch! Expected {inserted} new rows, "
+                    f"got {silver_count - previous_count}"
+                )
 
         # 4. Data quality gate: fail the run if critical defect rates regress.
         checks = evaluate_quality_gate(paths.silver, quality_limits(), con=con)
@@ -199,9 +264,23 @@ def run_pipeline(
                 f"{trips:,}",
             )
 
-        # 7. Report
+        # 7. Advance the watermark only after every validation has passed.
+        watermark_after = max_pickup(con, paths.silver)
+        update_month_state(
+            paths.month,
+            watermark=watermark_after.isoformat() if watermark_after else None,
+            silver_rows=silver_count,
+            last_run_mode=mode,
+            inserted_rows=inserted,
+            gold_rows={model.name: groups for model, groups, _ in gold_results},
+        )
+
+        # 8. Report
         logger.info("========== PIPELINE REPORT ==========")
         logger.info("Month: %s", paths.month)
+        logger.info("Run mode:             %s", mode)
+        logger.info("Watermark used:       %s", sql_watermark)
+        logger.info("New Silver rows:      %s", f"{inserted:,}")
 
         logger.info("BRONZE")
         logger.info("Source file:          %s", paths.raw.name)
@@ -237,6 +316,8 @@ def run_pipeline(
         logger.info("Pipeline completed successfully!")
 
     finally:
+        if slice_path.exists():
+            slice_path.unlink()
         con.close()
 
 
@@ -260,10 +341,27 @@ def main(argv: list[str] | None = None) -> int:
         choices=("DEBUG", "INFO", "WARNING", "ERROR"),
         help="Logging verbosity (default: %(default)s)",
     )
+    parser.add_argument(
+        "--full-refresh",
+        action="store_true",
+        help="Ignore the watermark and rebuild Silver from the whole source",
+    )
+    parser.add_argument(
+        "--backfill-from",
+        default=None,
+        metavar="TIMESTAMP",
+        help="Replay source records from this ISO timestamp (merged into Silver)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        run_pipeline(month=args.month, ingest=args.ingest, log_level=args.log_level)
+        run_pipeline(
+            month=args.month,
+            ingest=args.ingest,
+            log_level=args.log_level,
+            full_refresh=args.full_refresh,
+            backfill_from=args.backfill_from,
+        )
         return 0
     except Exception as error:
         logger.error("PIPELINE FAILED: %s", error)
