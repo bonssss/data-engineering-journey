@@ -1,0 +1,12 @@
+.git/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+reports/
+data/raw/*.parquet
+data/processed/*.parquet
+data/quarantine/*.parquet
+data/gold/*.parquet
+data/meta/*.json
+data/gold_partitioned/
