@@ -142,4 +142,30 @@ python -m pytest -q
 - [ ] Implement incremental ingestion
 - [x] Build Gold analytical tables
 - [x] Add automated tests
-- [ ] Add pipeline scheduling
+- [x] Add pipeline scheduling
+
+## 11. Scheduling, Logging and CI
+
+All entrypoints accept `--log-level` (`DEBUG`, `INFO`, `WARNING`, `ERROR`) and
+emit timestamped structured logs through `scripts/logging_config.py`.
+
+`scripts/scheduled_run.py` is the unattended entrypoint. It downloads the raw
+file if needed and runs the full pipeline for the month configured in the
+`SHOPCART_SCHEDULED_MONTH` environment variable (default `2025-01`). Use
+`--month` for a one-off backfill:
+
+```bash
+SHOPCART_SCHEDULED_MONTH=2025-02 python -m scripts.scheduled_run
+python -m scripts.scheduled_run --month 2025-03
+```
+
+`SHOPCART_DATA_DIR` overrides the project data directory, which is useful when
+running the pipeline against scratch storage. Downloads retry transient
+failures with exponential backoff (`--retries` on `scripts/ingest.py`).
+
+`.github/workflows/shopcart.yml` provides:
+
+- CI tests on pushes and pull requests touching `shopcart/`.
+- A weekly scheduled run (`SHOPCART_SCHEDULED_MONTH` repository variable).
+- A manual `workflow_dispatch` run with an optional `month` input.
+- Gold Parquet files uploaded as build artifacts.

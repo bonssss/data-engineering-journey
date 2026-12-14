@@ -1,11 +1,17 @@
 import pytest
 
+from scripts import config
 from scripts.config import (
+    DATA_DIR_ENV,
+    DEFAULT_MONTH,
+    SCHEDULED_MONTH_ENV,
+    data_dir,
     gold_filename,
     parse_month,
     raw_filename,
     render_sql,
     resolve_paths,
+    scheduled_month,
     silver_filename,
     source_url,
 )
@@ -36,6 +42,40 @@ def test_resolve_paths_uses_requested_month():
     assert paths.gold.name == "daily_trip_summary_2025-02.parquet"
     assert paths.silver_sql.name == "02_quality_check.sql"
     assert paths.gold_sql.name == "01_daily_trip_summary.sql"
+
+
+def test_data_dir_default_and_environment_override(monkeypatch, tmp_path):
+    monkeypatch.delenv(DATA_DIR_ENV, raising=False)
+    assert data_dir() == config.BASE_DIR / "data"
+
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path))
+    assert data_dir() == tmp_path.resolve()
+
+
+def test_resolve_paths_honours_data_dir_override(monkeypatch, tmp_path):
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path))
+    paths = resolve_paths("2025-02")
+    assert paths.raw == tmp_path.resolve() / "raw" / "yellow_tripdata_2025-02.parquet"
+    assert paths.silver == (
+        tmp_path.resolve() / "processed" / "yellow_tripdata_2025-02_quality.parquet"
+    )
+    assert paths.gold == (
+        tmp_path.resolve() / "gold" / "daily_trip_summary_2025-02.parquet"
+    )
+
+
+def test_scheduled_month_defaults_and_environment_override(monkeypatch):
+    monkeypatch.delenv(SCHEDULED_MONTH_ENV, raising=False)
+    assert scheduled_month() == DEFAULT_MONTH
+
+    monkeypatch.setenv(SCHEDULED_MONTH_ENV, "2025-02")
+    assert scheduled_month() == "2025-02"
+
+
+def test_scheduled_month_rejects_invalid_env_value(monkeypatch):
+    monkeypatch.setenv(SCHEDULED_MONTH_ENV, "2025-13")
+    with pytest.raises(ValueError, match="Invalid month"):
+        scheduled_month()
 
 
 def test_source_url_uses_tlc_endpoint():
