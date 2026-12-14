@@ -319,6 +319,18 @@ def run_pipeline(
         logger.info("=====================================")
         logger.info("Pipeline completed successfully!")
 
+        return {
+            "month": paths.month,
+            "mode": mode,
+            "watermark": watermark_after.isoformat() if watermark_after else None,
+            "source_rows": source_count,
+            "silver_rows": silver_count,
+            "inserted_rows": inserted,
+            "quarantined_rows": quarantined,
+            "gold_rows": {model.name: groups for model, groups, _ in gold_results},
+            "dq_failures": failed,
+        }
+
     finally:
         if slice_path.exists():
             slice_path.unlink()
@@ -359,7 +371,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        run_pipeline(
+        from scripts.catalog import run_recorded
+
+        run_recorded(
             month=args.month,
             ingest=args.ingest,
             log_level=args.log_level,

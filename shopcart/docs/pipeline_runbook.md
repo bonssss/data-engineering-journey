@@ -219,6 +219,20 @@ and recorded in the state ledger, but do not fail the run. `--contract` or
 validates the raw file before any transformation. A hard violation fails the
 run and leaves outputs untouched.
 
+## 14. Catalog, Run History and Alerts
+
+Every pipeline run records its outcome and regenerates the dataset catalog:
+
+```bash
+python -m scripts.catalog --month 2025-01 --history
+```
+
+Files in `data/meta/` (gitignored): `run_history.json` (last 50 runs),
+`catalog.json` (dataset layers, rows, columns, sizes, freshness) and
+`pipeline_state.json` (watermarks and ingestion metadata). Alerts are logged for
+consecutive failures and quality-gate failures. `SHOPCART_CATALOG_DIR` relocates
+the files. Scheduled CI publishes them as a metadata artifact.
+
 
 ## Automated Silver Data Quality Tests
 
@@ -262,11 +276,12 @@ The automated test suite validates:
 17. Report generation, KPI calculation, label mapping and HTML escaping.
 18. Anomaly investigation outputs, counts and CLI behavior.
 19. Schema contract validation, safe widenings, custom contracts and evolution.
+20. Catalog contents, run-history retention, alerts and recorded run outcomes.
 
 ### Latest test result
 
-- Tests collected: 82
-- Passed: 82
+- Tests collected: 90
+- Passed: 90
 - Failed: 0
 
 ### Silver data preservation

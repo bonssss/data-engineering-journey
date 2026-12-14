@@ -211,7 +211,16 @@ recorded as schema evolution rather than treated as errors. The built-in
 contract can be overridden with a JSON file via `--contract` or
 `SHOPCART_SCHEMA_CONTRACT`. Observed schemas are stored in the state ledger.
 
-## 11. Design Decisions
+## 11. Observability
+
+`scripts/catalog.py` records every pipeline invocation in a bounded run history
+(last 50 entries) and generates a catalog describing each dataset's layer, row
+count, columns, size and modification time. Alerts are derived from consecutive
+failures and quality-gate failures and logged at the appropriate severity. All
+metadata files live in `data/meta/` (gitignored) and can be relocated with
+`SHOPCART_CATALOG_DIR`. Scheduled CI publishes them as artifacts.
+
+## 12. Design Decisions
 
 1. Raw data is never overwritten.
 2. Quality issues are flagged rather than automatically deleted.
@@ -242,3 +251,5 @@ contract can be overridden with a JSON file via `--contract` or
     financial values are never modified based on a provisional mismatch.
 20. Upstream schema drift is caught at ingestion and again before
     transformation, with additive evolution allowed and recorded.
+21. Every run is recorded even on failure, so freshness, outcomes and alerts
+    are observable without external infrastructure.

@@ -97,6 +97,7 @@ shopcart/
 │   ├── logging_config.py
 │   ├── scheduled_run.py
 │   ├── build_report.py       # HTML dashboard + JSON summary
+│   ├── catalog.py            # metadata catalog, run history, alerts
 │   ├── 02_quality_check.sql
 │   ├── 03_quarantine.sql
 │   └── run_pipeline.py
@@ -163,6 +164,7 @@ python -m pytest -q
 - [x] Add a reporting/BI layer
 - [x] Close out the negative-amount and reconciliation investigations
 - [x] Add data contracts and schema evolution checks
+- [x] Add metadata catalog, run history and alerting
 
 ## 11. Scheduling, Logging and CI
 
@@ -286,3 +288,25 @@ A JSON override can be supplied with `--contract` or the
 `SHOPCART_SCHEMA_CONTRACT` environment variable; the file is a plain mapping of
 column name to DuckDB type (or `{"columns": {...}}`). Observed schemas and any
 new columns are stored in the state ledger.
+
+## 17. Catalog, Run History and Alerts
+
+Every pipeline invocation (including scheduled runs) records an outcome and
+regenerates a dataset catalog before logging alerts:
+
+```bash
+python -m scripts.catalog --month 2025-01 --history
+```
+
+Generated files (gitignored) in `data/meta/`:
+
+- `run_history.json` — last 50 runs with status, duration, mode, row counts,
+  DQ failures and error messages.
+- `catalog.json` — every dataset for a month with layer, path, row count,
+  columns, bytes and modification time.
+- `pipeline_state.json` — the watermark and ingestion metadata described
+  earlier.
+
+Alerts fire on consecutive failures and on quality-gate failures. Set
+`SHOPCART_CATALOG_DIR` to relocate these files for tests or CI. Scheduled CI
+uploads them as a metadata artifact.
