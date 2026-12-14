@@ -12,15 +12,24 @@ import duckdb
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.config import (  # noqa: E402
+    DEFAULT_LOG_LEVEL,
     DEFAULT_MONTH,
     render_sql,
     resolve_paths,
 )
+from scripts.logging_config import configure_logging, get_logger  # noqa: E402
+
+logger = get_logger(__name__)
 
 
-def run_pipeline(month: str = DEFAULT_MONTH, ingest: bool = False) -> None:
+def run_pipeline(
+    month: str = DEFAULT_MONTH,
+    ingest: bool = False,
+    log_level: str = DEFAULT_LOG_LEVEL,
+) -> None:
+    configure_logging(log_level)
     paths = resolve_paths(month)
-    print(f"Starting NYC Taxi Data Pipeline for {paths.month}...")
+    logger.info("Starting NYC Taxi Data Pipeline for %s...", paths.month)
 
     if ingest:
         from scripts.ingest import ensure_raw
@@ -35,7 +44,7 @@ def run_pipeline(month: str = DEFAULT_MONTH, ingest: bool = False) -> None:
     paths.silver.parent.mkdir(parents=True, exist_ok=True)
     paths.gold.parent.mkdir(parents=True, exist_ok=True)
 
-    print("Required files found.")
+    logger.info("Required files found.")
 
     # 2. Connect to DuckDB
     con = duckdb.connect()
@@ -53,9 +62,9 @@ def run_pipeline(month: str = DEFAULT_MONTH, ingest: bool = False) -> None:
         )
 
         # 3. Build Silver
-        print("\nRunning Silver transformation...")
+        logger.info("Running Silver transformation...")
         con.execute(silver_sql)
-        print("Silver transformation completed.")
+        logger.info("Silver transformation completed.")
 
         # 4. Validate Silver
         silver_result = con.execute(
@@ -98,9 +107,9 @@ def run_pipeline(month: str = DEFAULT_MONTH, ingest: bool = False) -> None:
             )
 
         # 5. Build Gold
-        print("\nRunning Gold transformation...")
+        logger.info("Running Gold transformation...")
         con.execute(gold_sql)
-        print("Gold transformation completed.")
+        logger.info("Gold transformation completed.")
 
         # 6. Validate Gold. The Gold model excludes null pickup timestamps,
         # so compare against that population rather than all Silver records.
@@ -130,37 +139,37 @@ def run_pipeline(month: str = DEFAULT_MONTH, ingest: bool = False) -> None:
                 f"Silver (dated): {expected_gold_trips}, Gold: {gold_trip_count}"
             )
 
-        # 7. Print report
-        print("\n========== PIPELINE REPORT ==========")
-        print(f"Month: {paths.month}")
+        # 7. Report
+        logger.info("========== PIPELINE REPORT ==========")
+        logger.info("Month: %s", paths.month)
 
-        print("\nBRONZE")
-        print(f"Source file:          {paths.raw.name}")
-        print(f"Source records:       {source_count:,}")
+        logger.info("BRONZE")
+        logger.info("Source file:          %s", paths.raw.name)
+        logger.info("Source records:       %s", f"{source_count:,}")
 
-        print("\nSILVER")
-        print(f"Silver file:          {paths.silver.name}")
-        print(f"Silver records:       {silver_count:,}")
-        print(f"Missing passengers:   {missing:,}")
-        print(f"Negative fares:       {negative:,}")
-        print(f"Invalid distances:    {invalid_distance:,}")
-        print(f"Invalid times:        {invalid_time:,}")
-        print(
-            f"Silver file size:     "
-            f"{paths.silver.stat().st_size / (1024 * 1024):.2f} MB"
+        logger.info("SILVER")
+        logger.info("Silver file:          %s", paths.silver.name)
+        logger.info("Silver records:       %s", f"{silver_count:,}")
+        logger.info("Missing passengers:   %s", f"{missing:,}")
+        logger.info("Negative fares:       %s", f"{negative:,}")
+        logger.info("Invalid distances:    %s", f"{invalid_distance:,}")
+        logger.info("Invalid times:        %s", f"{invalid_time:,}")
+        logger.info(
+            "Silver file size:     %.2f MB",
+            paths.silver.stat().st_size / (1024 * 1024),
         )
 
-        print("\nGOLD")
-        print(f"Gold file:            {paths.gold.name}")
-        print(f"Summary days:         {total_days:,}")
-        print(f"Aggregated trips:     {gold_trip_count:,}")
-        print(
-            f"Gold file size:       "
-            f"{paths.gold.stat().st_size / (1024 * 1024):.2f} MB"
+        logger.info("GOLD")
+        logger.info("Gold file:            %s", paths.gold.name)
+        logger.info("Summary days:         %s", f"{total_days:,}")
+        logger.info("Aggregated trips:     %s", f"{gold_trip_count:,}")
+        logger.info(
+            "Gold file size:       %.2f MB",
+            paths.gold.stat().st_size / (1024 * 1024),
         )
 
-        print("\n=====================================")
-        print("Pipeline completed successfully!")
+        logger.info("=====================================")
+        logger.info("Pipeline completed successfully!")
 
     finally:
         con.close()
@@ -180,13 +189,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Download the raw dataset first if it is missing",
     )
+    parser.add_argument(
+        "--log-level",
+        default=DEFAULT_LOG_LEVEL,
+        choices=("DEBUG", "INFO", "WARNING", "ERROR"),
+        help="Logging verbosity (default: %(default)s)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        run_pipeline(month=args.month, ingest=args.ingest)
+        run_pipeline(month=args.month, ingest=args.ingest, log_level=args.log_level)
         return 0
     except Exception as error:
-        print(f"\nPIPELINE FAILED: {error}")
+        logger.error("PIPELINE FAILED: %s", error)
         return 1
 
 

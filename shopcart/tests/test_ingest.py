@@ -1,3 +1,5 @@
+import pytest
+
 from scripts import ingest
 
 
@@ -29,6 +31,40 @@ def test_remote_size_uses_head_request_with_timeout(monkeypatch):
         "url": ingest.source_url("2025-02"),
         "timeout": ingest.TIMEOUT_SECONDS,
     }
+
+
+def test_open_url_retries_transient_failures(monkeypatch):
+    attempts = []
+
+    def fake_urlopen(request, *, timeout):
+        attempts.append(timeout)
+        if len(attempts) < 3:
+            raise OSError("temporary network error")
+        return FakeResponse({"Content-Length": "1"})
+
+    monkeypatch.setattr(ingest, "urlopen", fake_urlopen)
+    monkeypatch.setattr(ingest.time, "sleep", lambda seconds: None)
+
+    response = ingest.open_url("https://example.test/file.parquet", retries=3)
+
+    assert response.headers["Content-Length"] == "1"
+    assert attempts == [ingest.TIMEOUT_SECONDS] * 3
+
+
+def test_open_url_gives_up_after_all_retries(monkeypatch):
+    def always_fails(*args, **kwargs):
+        raise OSError("network down")
+
+    monkeypatch.setattr(ingest, "urlopen", always_fails)
+    monkeypatch.setattr(ingest.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(OSError, match="network down"):
+        ingest.open_url("https://example.test/file.parquet", retries=2)
+
+
+def test_open_url_rejects_zero_retries():
+    with pytest.raises(ValueError, match="retries must be at least 1"):
+        ingest.open_url("https://example.test/file.parquet", retries=0)
 
 
 def test_ensure_raw_skips_existing_file(monkeypatch, tmp_path):

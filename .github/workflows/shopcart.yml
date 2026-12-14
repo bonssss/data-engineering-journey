@@ -1,0 +1,86 @@
+name: ShopCart pipeline
+
+on:
+  push:
+    paths:
+      - 'shopcart/**'
+      - '.github/workflows/shopcart.yml'
+  pull_request:
+    paths:
+      - 'shopcart/**'
+      - '.github/workflows/shopcart.yml'
+  schedule:
+    # Mondays at 06:00 UTC. The month is read from the repository variable
+    # SHOPCART_SCHEDULED_MONTH, falling back to 2025-01.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      month:
+        description: 'Dataset month (YYYY-MM). Blank uses the repository variable or 2025-01.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shopcart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: shopcart/requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
+
+  pipeline:
+    name: Scheduled pipeline
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shopcart
+    env:
+      INPUT_MONTH: ${{ github.event.inputs.month }}
+      SCHEDULED_MONTH: ${{ vars.SHOPCART_SCHEDULED_MONTH }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: shopcart/requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Resolve month
+        id: resolve
+        run: |
+          if [ -n "$INPUT_MONTH" ]; then
+            echo "month=$INPUT_MONTH" >> "$GITHUB_OUTPUT"
+          elif [ -n "$SCHEDULED_MONTH" ]; then
+            echo "month=$SCHEDULED_MONTH" >> "$GITHUB_OUTPUT"
+          else
+            echo "month=2025-01" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run pipeline
+        env:
+          SHOPCART_SCHEDULED_MONTH: ${{ steps.resolve.outputs.month }}
+        run: python -m scripts.scheduled_run --log-level INFO
+      - name: Validate outputs
+        run: python -m pytest -q
+      - name: Upload Gold artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shopcart-gold-${{ steps.resolve.outputs.month }}
+          path: shopcart/data/gold/daily_trip_summary_*.parquet
+          if-no-files-found: error

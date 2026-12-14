@@ -2,7 +2,8 @@
 
 The source file is written to a ``.part`` file first and only promoted to its
 final name after DuckDB can read it, so a failed download never leaves a
-corrupt Bronze artifact behind.
+corrupt Bronze artifact behind. Transient network failures are retried with
+exponential backoff, which matters for unattended scheduled runs.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -18,14 +20,20 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.config import (  # noqa: E402
+    DEFAULT_LOG_LEVEL,
     DEFAULT_MONTH,
     parse_month,
     resolve_paths,
     source_url,
 )
+from scripts.logging_config import configure_logging, get_logger  # noqa: E402
+
+logger = get_logger(__name__)
 
 CHUNK_SIZE = 1024 * 1024
 TIMEOUT_SECONDS = 60
+DEFAULT_RETRIES = 3
+RETRY_BACKOFF_SECONDS = 2
 
 
 @dataclass(frozen=True)
@@ -38,16 +46,43 @@ class IngestResult:
     rows: int | None = None
 
 
-def remote_size(month: str) -> int:
+def open_url(url: str | Request, retries: int = DEFAULT_RETRIES, *, method: str | None = None):
+    """Open ``url``, retrying transient failures with exponential backoff."""
+    if retries < 1:
+        raise ValueError("retries must be at least 1")
+
+    for attempt in range(1, retries + 1):
+        try:
+            request = url
+            if method is not None:
+                request = Request(url, method=method)
+            return urlopen(request, timeout=TIMEOUT_SECONDS)
+        except Exception:
+            if attempt == retries:
+                raise
+            delay = RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1))
+            logger.warning(
+                "Request attempt %d/%d failed; retrying in %ds",
+                attempt,
+                retries,
+                delay,
+            )
+            time.sleep(delay)
+
+
+def remote_size(month: str, retries: int = DEFAULT_RETRIES) -> int:
     """Return the byte size of the remote file using a HEAD request."""
     month = parse_month(month)
-    with urlopen(
-        Request(source_url(month), method="HEAD"), timeout=TIMEOUT_SECONDS
-    ) as response:
+    with open_url(source_url(month), retries, method="HEAD") as response:
         return int(response.headers["Content-Length"])
 
 
-def ensure_raw(month: str, force: bool = False, target: Path | None = None) -> IngestResult:
+def ensure_raw(
+    month: str,
+    force: bool = False,
+    target: Path | None = None,
+    retries: int = DEFAULT_RETRIES,
+) -> IngestResult:
     """Return the Bronze file for ``month``, downloading it when necessary."""
     month = parse_month(month)
     paths = resolve_paths(month)
@@ -55,7 +90,7 @@ def ensure_raw(month: str, force: bool = False, target: Path | None = None) -> I
     url = source_url(month)
 
     if destination.exists() and not force:
-        print(f"Bronze file already exists: {destination}")
+        logger.info("Bronze file already exists: %s", destination)
         return IngestResult(path=destination, month=month, url=url, downloaded=False)
 
     import duckdb
@@ -64,9 +99,9 @@ def ensure_raw(month: str, force: bool = False, target: Path | None = None) -> I
     partial = destination.with_suffix(destination.suffix + ".part")
     digest = hashlib.sha256()
 
-    print(f"Downloading {url}")
+    logger.info("Downloading %s", url)
     try:
-        with urlopen(url, timeout=TIMEOUT_SECONDS) as response, partial.open("wb") as output:
+        with open_url(url, retries) as response, partial.open("wb") as output:
             while chunk := response.read(CHUNK_SIZE):
                 output.write(chunk)
                 digest.update(chunk)
@@ -84,7 +119,7 @@ def ensure_raw(month: str, force: bool = False, target: Path | None = None) -> I
         if partial.exists():
             partial.unlink()
 
-    print(f"Saved {destination} ({rows:,} rows)")
+    logger.info("Saved %s (%s rows)", destination, f"{rows:,}")
     return IngestResult(
         path=destination,
         month=month,
@@ -112,29 +147,42 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Show the resolved URL and remote size without downloading",
     )
+    parser.add_argument(
+        "--retries",
+        type=int,
+        default=DEFAULT_RETRIES,
+        help="Number of attempts for transient request failures (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--log-level",
+        default=DEFAULT_LOG_LEVEL,
+        choices=("DEBUG", "INFO", "WARNING", "ERROR"),
+        help="Logging verbosity (default: %(default)s)",
+    )
     args = parser.parse_args(argv)
+    configure_logging(args.log_level)
 
     try:
         month = parse_month(args.month)
         url = source_url(month)
         if args.dry_run:
-            print(f"Month: {month}")
-            print(f"URL: {url}")
-            print(f"Remote size: {remote_size(month):,} bytes")
+            logger.info("Month: %s", month)
+            logger.info("URL: %s", url)
+            logger.info("Remote size: %s bytes", f"{remote_size(month, args.retries):,}")
             return 0
 
-        result = ensure_raw(month, force=args.force)
-        print(f"Month: {result.month}")
-        print(f"URL: {result.url}")
-        print(f"File: {result.path}")
-        print(f"Downloaded: {'yes' if result.downloaded else 'no (already present)'}")
+        result = ensure_raw(month, force=args.force, retries=args.retries)
+        logger.info("Month: %s", result.month)
+        logger.info("URL: %s", result.url)
+        logger.info("File: %s", result.path)
+        logger.info("Downloaded: %s", "yes" if result.downloaded else "no (already present)")
         if result.sha256:
-            print(f"SHA-256: {result.sha256}")
+            logger.info("SHA-256: %s", result.sha256)
         if result.rows is not None:
-            print(f"Rows: {result.rows:,}")
+            logger.info("Rows: %s", f"{result.rows:,}")
         return 0
     except Exception as error:
-        print(f"INGESTION FAILED: {error}")
+        logger.error("INGESTION FAILED: %s", error)
         return 1
 
 

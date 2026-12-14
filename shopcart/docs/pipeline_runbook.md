@@ -115,6 +115,31 @@ Do not ignore the error.
 
 Investigate the SQL transformation and source dataset before proceeding.
 
+## 9. Unattended Runs and CI
+
+Run the scheduled entrypoint locally:
+
+```bash
+SHOPCART_SCHEDULED_MONTH=2025-02 python -m scripts.scheduled_run
+python -m scripts.scheduled_run --month 2025-03 --log-level DEBUG
+```
+
+Environment variables:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `SHOPCART_SCHEDULED_MONTH` | Month processed by `scheduled_run.py` | `2025-01` |
+| `SHOPCART_DATA_DIR` | Override the `data/` root | `<project>/data` |
+
+Every entrypoint supports `--log-level`. `scripts/ingest.py` also supports
+`--retries` for transient download failures and logs each retry.
+
+`.github/workflows/shopcart.yml` runs `pytest` on pushes and pull requests that
+touch `shopcart/`. On a weekly schedule (or manual `workflow_dispatch`) it runs
+`scheduled_run.py`, validates the outputs and uploads the Gold Parquet files as
+an artifact. Set the repository variable `SHOPCART_SCHEDULED_MONTH` to change
+the scheduled dataset; a `workflow_dispatch` month input takes precedence.
+
 
 ## Automated Silver Data Quality Tests
 

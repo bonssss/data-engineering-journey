@@ -119,3 +119,6 @@ the pipeline no longer depends on the current working directory.
 8. Automated tests validate Silver quality rules and Gold aggregations.
 9. Each monthly dataset produces its own Bronze, Silver and Gold artifacts.
 10. SQL files are templates with path placeholders rendered by the pipeline.
+11. Runs are observable through timestamped logs and unattended runs enter via
+    `scheduled_run.py`, with transient download failures retried.
+12. CI validates changes and the scheduler uploads Gold outputs as artifacts.
