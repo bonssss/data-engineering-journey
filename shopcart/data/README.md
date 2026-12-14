@@ -12,21 +12,24 @@ Rules:
 - Do not overwrite source data with transformed data.
 - Keep source filenames descriptive.
 
-Current file:
-
-`yellow_tripdata_2025-01.parquet`
+Current files follow `yellow_tripdata_YYYY-MM.parquet`, for example
+`yellow_tripdata_2025-01.parquet`. Each month is downloaded by
+`scripts/ingest.py`.
 
 ## processed/
 
 Contains transformed datasets.
 
-Current file:
-
-`yellow_tripdata_2025-01_quality.parquet`
+Current files follow `yellow_tripdata_YYYY-MM_quality.parquet`, for example
+`yellow_tripdata_2025-01_quality.parquet`.
 
 The Silver dataset contains all source records with additional data quality flags.
 
-## Future Structure
+## gold/
+
+Contains business-ready analytical datasets, one per month:
+`daily_trip_summary_YYYY-MM.parquet`, for example
+`daily_trip_summary_2025-01.parquet`.
 
 ```text
 data/
@@ -34,5 +37,3 @@ data/
 ├── processed/
 └── gold/
 ```
-
-The Gold directory will contain analytical datasets.

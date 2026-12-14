@@ -1,14 +1,13 @@
 
-from pathlib import Path
-
 import duckdb
 import pytest
 
+from scripts.config import DEFAULT_MONTH, resolve_paths
 
-BASE_DIR = Path(__file__).resolve().parents[1]
 
-RAW_FILE = BASE_DIR / "data/raw/yellow_tripdata_2025-01.parquet"
-SILVER_FILE = BASE_DIR / "data/processed/yellow_tripdata_2025-01_quality.parquet"
+PATHS = resolve_paths(DEFAULT_MONTH)
+RAW_FILE = PATHS.raw
+SILVER_FILE = PATHS.silver
 
 
 SOURCE_COLUMNS = [
