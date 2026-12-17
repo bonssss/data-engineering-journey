@@ -175,8 +175,43 @@ cell calls `.stop()` on the query handle.
   `checkpointLocation`; the executed console sink uses a temporary checkpoint.
 - Always stop the streaming query before ending the session.
 
-## 7. Suggested Learning Order
+## 7. Batch ETL Job and Final Analysis
+
+**Files:** `spark_jobs/spark_job_taxi_multipassenger.py` and
+`notebooks/final_analysis_notebook.ipynb`
+
+The script is a batch version of the Lab 1 query. It reads the taxi Parquet,
+registers a temp view and writes a filtered projection to Parquet:
+
+```python
+df_output = spark.sql('''
+    SELECT VendorID, tpep_pickup_datetime, passenger_count
+    FROM tbl_raw_yellow_taxis
+    WHERE total_amount > 1 AND passenger_count > 2
+''')
+df_output.write.mode('overwrite').parquet(output_path)
+```
+
+Run it from `spark_jobs/` so `production_data/yellow_taxis/` and
+`reporting/etl_job_taxis_multipassenger_trips/` resolve. Both folders are
+gitignored: the input is a local copy of the tracked dataset, the output is
+regenerated on each run.
+
+The final notebook reads that output from `notebooks/`, prints the schema,
+counts rows (229,203 in the current output) and previews five rows.
+
+**What to notice**
+
+- `overwrite` mode makes the job idempotent; reruns do not append duplicate parts.
+- The output keeps only three columns — a narrow analytical extract rather than
+  the full 19-column source.
+- The final notebook is a verification step: it proves the job produced readable
+  Parquet with the expected schema and row count.
+
+## 8. Suggested Learning Order
 
 Work through the labs in order. Labs 3 and 4 share the `dept_employees` temp
 view, so reset the kernel between them and rerun Lab 3 first if you want to see
-the full dependency chain. Lab 5 is independent of the others.
+the full dependency chain. Lab 5 is independent of the others. Run the ETL job
+and then the final analysis notebook after finishing Lab 1, since they reuse the
+same taxi dataset and SQL filter.
