@@ -136,3 +136,7 @@ These paths are produced at runtime and gitignored:
 | `notebooks/output/dept_employees/` | Lab 3 | CSV parts from the joined employee/department view |
 | `notebooks/spark-warehouse/` | Spark | Managed warehouse metadata/tables |
 | `datasets/checkpoints/` | Lab 5 (example sink) | Streaming checkpoint state |
+| `spark_jobs/production_data/yellow_taxis/` | manual copy | Local input copy of the taxi Parquet (gitignored duplicate) |
+| `spark_jobs/reporting/etl_job_taxis_multipassenger_trips/` | ETL job | Filtered Parquet: `VendorID`, `tpep_pickup_datetime`, `passenger_count`; 229,203 rows |
+
+The ETL output is read back by `notebooks/final_analysis_notebook.ipynb`.

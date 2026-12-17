@@ -49,7 +49,12 @@ realtime_pyspark_project/
 │   ├── lab_3_notebook.ipynb       # RDD -> DataFrame + Spark SQL joins
 │   ├── lab_4_notebook.ipynb       # nested JSON + flattening
 │   ├── lab_5_notebook.ipynb       # Structured Streaming
+│   ├── final_analysis_notebook.ipynb  # verify the ETL job output
 │   └── output/                    # generated Spark output (gitignored)
+├── spark_jobs/
+│   ├── spark_job_taxi_multipassenger.py  # batch ETL job
+│   ├── production_data/          # local input copy (gitignored)
+│   └── reporting/                # generated ETL output (gitignored)
 ├── docs/
 │   ├── labs.md                    # lab-by-lab walkthrough
 │   ├── datasets.md                # dataset catalogue and field descriptions
@@ -68,8 +73,10 @@ realtime_pyspark_project/
 | 3 | RDD to DataFrame and joins | `parallelize`, `createDataFrame`, temp views, SQL `JOIN` | in-code sample rows |
 | 4 | Nested JSON and flattening | `read.option("multiline")`, JSON paths, `explode_outer` | `department_budgets.json` |
 | 5 | Structured Streaming | `readStream`, `maxFilesPerTrigger`, `withWatermark`, `writeStream` | `datasets/csv/` |
+| ETL | Batch job + final analysis | `spark.sql`, `write.mode('overwrite').parquet` | yellow taxi Parquet |
 
-See [docs/labs.md](docs/labs.md) for a detailed walkthrough of each lab.
+The batch ETL job filters multi-passenger trips; the final notebook verifies its
+output. See [docs/labs.md](docs/labs.md) for a detailed walkthrough.
 
 ## 6. Datasets
 
@@ -117,9 +124,21 @@ jupyter lab                       # or launch VS Code from this directory
 Execute the cells from top to bottom within a lab. Lab 5 starts a continuous
 streaming query; run its final cell to stop the query before moving on.
 
-Generated files are written to `notebooks/output/` (Lab 3), `spark-warehouse/`
-and, if you uncomment the example in Lab 5, `datasets/checkpoints/`. These are
-gitignored and safe to delete.
+To run the batch ETL job, copy the source Parquet into the gitignored input
+folder first, then execute the script from `spark_jobs/`:
+
+```bash
+mkdir -p spark_jobs/production_data/yellow_taxis
+cp datasets/yellow_tripdata_2023-01.parquet spark_jobs/production_data/yellow_taxis/
+cd spark_jobs
+python spark_job_taxi_multipassenger.py
+```
+
+Open `notebooks/final_analysis_notebook.ipynb` afterwards to verify the output.
+
+Generated files are written to `notebooks/output/` (Lab 3), `spark-warehouse/`,
+`datasets/checkpoints/` (Lab 5 example sink) and `spark_jobs/reporting/` (ETL
+job). These are gitignored and safe to delete.
 
 ## 9. Documentation
 
@@ -135,6 +154,8 @@ gitignored and safe to delete.
 - [x] Lab 3 — RDD to DataFrame and Spark SQL joins
 - [x] Lab 4 — nested JSON querying and flattening
 - [x] Lab 5 — Structured Streaming aggregation
+- [x] Batch ETL job for multi-passenger trips
+- [x] Final analysis notebook verifying the ETL output
 - [x] Project and lab documentation
 
 ## 11. Notes
@@ -147,3 +168,5 @@ gitignored and safe to delete.
   fine for the tiny sample file but not for production-sized inputs.
 - The Lab 5 console sink has no explicit checkpoint location, so Spark uses a
   temporary one. Set `checkpointLocation` for a restartable streaming query.
+- The ETL job's input Parquet under `spark_jobs/production_data/` is a local copy
+  of the tracked dataset and is gitignored to avoid storing a 46 MB duplicate.

@@ -61,6 +61,8 @@ Running a lab from the repository root will break dataset paths such as
 | 3 | nothing external | temp views + `output/dept_employees/` CSV |
 | 4 | Lab 3's `dept_employees` view + `department_budgets.json` | `budgets_flat` view |
 | 5 | `datasets/csv/*.csv` | console streaming output |
+| ETL job | local copy of the taxi Parquet | filtered Parquet in `spark_jobs/reporting/` |
+| Final analysis | ETL job output | schema, row count and sample rows |
 
 Labs 3 and 4 share the `dept_employees` temp view. In a fresh kernel, run Lab 3
 before Lab 4, or rerun Lab 4's copied setup cells (cells 0-15) to recreate the
@@ -70,10 +72,10 @@ view.
 
 1. Run cells 1-6 to create the session, schema and streaming DataFrame.
 2. Confirm `df_employees.isStreaming` returns `True`.
-3. Run cell 7 to define the watermarked aggregation.
-4. Run cell 8 to start the console sink. Batches 0, 1 and 2 appear as Spark
+3. Run cell 8 to define the watermarked aggregation.
+4. Run cell 9 to start the console sink. Batches 0, 1 and 2 appear as Spark
    picks up each CSV file.
-5. Run cell 10 (`df_stream_large_teams.stop()`) to stop the query.
+5. Run cell 11 (`df_stream_large_teams.stop()`) to stop the query.
 
 The console sink uses a temporary checkpoint. For a restartable query, use the
 pattern from the Lab 5 markdown cell:
@@ -87,23 +89,42 @@ df_stream_large_teams = df_large_teams.writeStream \
     .start()
 ```
 
-## 6. Troubleshooting
+## 6. Batch ETL Job
+
+Copy the tracked dataset into the gitignored input folder, then run the script
+from `spark_jobs/` (its input/output paths are relative to that directory):
+
+```bash
+mkdir -p spark_jobs/production_data/yellow_taxis
+cp datasets/yellow_tripdata_2023-01.parquet spark_jobs/production_data/yellow_taxis/
+cd spark_jobs
+python spark_job_taxi_multipassenger.py
+```
+
+The job writes filtered Parquet to
+`reporting/etl_job_taxis_multipassenger_trips/`. Open
+`notebooks/final_analysis_notebook.ipynb` from `notebooks/` to verify the output.
+
+## 7. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `File not found: ../datasets/...` | Kernel started from the wrong directory | `cd notebooks` before launching Jupyter |
+| `File not found: production_data/yellow_taxis/` | Local input copy not created | Copy the Parquet as shown in section 6 and run from `spark_jobs/` |
 | `WARN Utils: Your hostname resolves to a loopback address` | Hostname maps to `127.0.1.1` | Harmless; optionally set `SPARK_LOCAL_IP` to a LAN address |
 | `SparkUI could not bind on port 4040` | Port already in use | Harmless; Spark moves to the next port |
 | `WARN NativeCodeLoader: Unable to load native-hadoop library` | Hadoop native libs absent | Harmless; Java implementations are used |
-| `NameError: name 'df' is not defined` in Lab 1/2 | Cells run out of order | Restart the kernel and run all cells in order |
+| `NameError: name 'df' is not defined` | Cells run out of order | Restart the kernel and run all cells in order |
 | Streaming query never stops | Final `.stop()` cell not run | Run the last cell, or restart the kernel |
 | Old CSV part files accumulate in `output/` | Write mode is `append` | Delete `notebooks/output/` (gitignored) and rerun |
 
-## 7. Git Hygiene
+## 8. Git Hygiene
 
 Generated artifacts are excluded by `.gitignore`: `venv/`, `output/`,
-`spark-warehouse/`, `datasets/checkpoints/`, `__pycache__/`, `.idea/`,
-`.vscode/`, `.env` and `.env.example`.
+`spark-warehouse/`, `datasets/checkpoints/`, `reporting/`, `production_data/`,
+`__pycache__/`, `.idea/`, `.vscode/`, `.env` and `.env.example`.
+`production_data/` is ignored because it holds a 46 MB local copy of the
+tracked Parquet dataset; `reporting/` holds regenerable ETL output.
 
 Check what is tracked before committing:
 
