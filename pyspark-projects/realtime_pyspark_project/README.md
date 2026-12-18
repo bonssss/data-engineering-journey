@@ -52,16 +52,21 @@ realtime_pyspark_project/
 │   ├── final_analysis_notebook.ipynb  # verify the ETL job output
 │   └── output/                    # generated Spark output (gitignored)
 ├── spark_jobs/
-│   ├── spark_job_taxi_multipassenger.py  # batch ETL job
+│   ├── spark_job_taxi_multipassenger.py  # parameterized batch ETL job
+│   ├── tests/test_taxi_etl.py    # automated ETL tests (pytest)
 │   ├── production_data/          # local input copy (gitignored)
 │   └── reporting/                # generated ETL output (gitignored)
 ├── docs/
 │   ├── labs.md                    # lab-by-lab walkthrough
 │   ├── datasets.md                # dataset catalogue and field descriptions
 │   └── setup_and_runbook.md       # environment setup, execution and troubleshooting
+├── requirements.txt               # pinned Python dependencies
 ├── venv/                          # local virtual environment (gitignored)
 ├── .gitignore
 └── README.md
+
+The monorepo also runs these checks in
+`.github/workflows/pyspark.yml` on changes under this directory.
 ```
 
 ## 5. Lab Roadmap
@@ -97,8 +102,8 @@ To recreate it from scratch:
 ```bash
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install pyspark ipykernel
-java -version                     # Java 11+ is required by Spark
+pip install -r requirements.txt
+java -version                     # Java 17+ is required by Spark 4.x
 ```
 
 For browser-based notebook editing, add a notebook front end:
@@ -134,19 +139,41 @@ cd spark_jobs
 python spark_job_taxi_multipassenger.py
 ```
 
-Open `notebooks/final_analysis_notebook.ipynb` afterwards to verify the output.
+The job is parameterized — paths and thresholds can be overridden:
+
+```bash
+python spark_job_taxi_multipassenger.py \
+    --input /data/taxis --output /data/trips \
+    --min-amount 5 --min-passengers 3 --master local[2]
+```
+
+Run `python spark_job_taxi_multipassenger.py --help` for the full list. Open
+`notebooks/final_analysis_notebook.ipynb` afterwards to verify the output.
 
 Generated files are written to `notebooks/output/` (Lab 3), `spark-warehouse/`,
 `datasets/checkpoints/` (Lab 5 example sink) and `spark_jobs/reporting/` (ETL
 job). These are gitignored and safe to delete.
 
-## 9. Documentation
+## 9. Testing and CI
+
+Automated tests cover the ETL query, argument parsing, filtering, projection and
+idempotent overwrite behaviour. They build a small synthetic Parquet fixture and
+also check the real dataset when the local copy is present.
+
+```bash
+python -m pytest -q spark_jobs/tests
+```
+
+`.github/workflows/pyspark.yml` validates every notebook as JSON and runs the
+same tests on pushes and pull requests touching this directory.
+
+## 10. Documentation
 
 - [docs/labs.md](docs/labs.md) — what each lab does, the APIs it introduces and what to notice.
 - [docs/datasets.md](docs/datasets.md) — dataset catalogue and field descriptions.
 - [docs/setup_and_runbook.md](docs/setup_and_runbook.md) — setup, execution steps and troubleshooting.
 
-## 10. Project Status
+## 11. Project Status
 
 - [x] Create the virtual environment and add sample datasets
 - [x] Lab 1 — Spark session and Parquet exploration
@@ -156,9 +183,12 @@ job). These are gitignored and safe to delete.
 - [x] Lab 5 — Structured Streaming aggregation
 - [x] Batch ETL job for multi-passenger trips
 - [x] Final analysis notebook verifying the ETL output
+- [x] Parameterized ETL CLI options
+- [x] Automated pytest suite for the ETL job
+- [x] CI workflow for notebook validation and tests
 - [x] Project and lab documentation
 
-## 11. Notes
+## 12. Notes
 
 - Spark may warn that the hostname resolves to a loopback address. Set
   `SPARK_LOCAL_IP` to a real interface address to silence it; the labs run
