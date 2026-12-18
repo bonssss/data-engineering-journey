@@ -105,7 +105,34 @@ The job writes filtered Parquet to
 `reporting/etl_job_taxis_multipassenger_trips/`. Open
 `notebooks/final_analysis_notebook.ipynb` from `notebooks/` to verify the output.
 
-## 7. Troubleshooting
+Paths and filters are CLI options, so the same script works on other datasets:
+
+```bash
+python spark_job_taxi_multipassenger.py \
+    --input /data/taxis --output /data/trips \
+    --min-amount 5 --min-passengers 3 --master local[2]
+```
+
+`--help` prints every option. The logic lives in importable `build_query()` and
+`run_etl()` functions; `main()` is only called when the file is executed directly.
+
+## 7. Tests
+
+Run the automated checks from the project root:
+
+```bash
+python -m pytest -q spark_jobs/tests
+```
+
+The suite uses a small synthetic Parquet fixture to check the SQL filters,
+column projection, custom thresholds and idempotent overwrite mode. A final test
+verifies the real 229,203-row output when `production_data/` exists, and is
+skipped otherwise (as in CI).
+
+`.github/workflows/pyspark.yml` runs notebook JSON validation and these tests on
+push and pull requests touching `pyspark-projects/realtime_pyspark_project/`.
+
+## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -118,7 +145,7 @@ The job writes filtered Parquet to
 | Streaming query never stops | Final `.stop()` cell not run | Run the last cell, or restart the kernel |
 | Old CSV part files accumulate in `output/` | Write mode is `append` | Delete `notebooks/output/` (gitignored) and rerun |
 
-## 8. Git Hygiene
+## 9. Git Hygiene
 
 Generated artifacts are excluded by `.gitignore`: `venv/`, `output/`,
 `spark-warehouse/`, `datasets/checkpoints/`, `reporting/`, `production_data/`,

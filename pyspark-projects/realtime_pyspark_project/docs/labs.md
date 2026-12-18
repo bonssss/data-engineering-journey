@@ -195,7 +195,16 @@ df_output.write.mode('overwrite').parquet(output_path)
 Run it from `spark_jobs/` so `production_data/yellow_taxis/` and
 `reporting/etl_job_taxis_multipassenger_trips/` resolve. Both folders are
 gitignored: the input is a local copy of the tracked dataset, the output is
-regenerated on each run.
+regenerated on each run. Paths and thresholds are CLI options:
+
+```bash
+python spark_job_taxi_multipassenger.py \
+    --input /data/taxis --output /data/trips \
+    --min-amount 5 --min-passengers 3 --master local[2]
+```
+
+The query and write logic are importable functions, which is what makes the job
+testable from `spark_jobs/tests/test_taxi_etl.py`.
 
 The final notebook reads that output from `notebooks/`, prints the schema,
 counts rows (229,203 in the current output) and previews five rows.
@@ -207,6 +216,8 @@ counts rows (229,203 in the current output) and previews five rows.
   the full 19-column source.
 - The final notebook is a verification step: it proves the job produced readable
   Parquet with the expected schema and row count.
+- The automated tests cover the same contract with a tiny synthetic dataset, so
+  the filtering logic can be checked without the 46 MB source file.
 
 ## 8. Suggested Learning Order
 

@@ -1,0 +1,45 @@
+name: Realtime PySpark project
+
+on:
+  push:
+    paths:
+      - 'pyspark-projects/realtime_pyspark_project/**'
+      - '.github/workflows/pyspark.yml'
+  pull_request:
+    paths:
+      - 'pyspark-projects/realtime_pyspark_project/**'
+      - '.github/workflows/pyspark.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Notebook validation and ETL tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pyspark-projects/realtime_pyspark_project
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: pyspark-projects/realtime_pyspark_project/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Validate notebooks
+        run: python -c "import glob, json; [json.load(open(f)) for f in glob.glob('notebooks/*.ipynb')]; print('all notebooks are valid JSON')"
+
+      - name: Run ETL tests
+        run: python -m pytest -q spark_jobs/tests
